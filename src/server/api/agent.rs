@@ -2647,4 +2647,246 @@ mod tests {
         agent.abort();
         server.abort();
     }
+
+    /// A real agent serves the request and uploads classic pcap, as
+    /// agents of any version do; the server converts it. The agent is
+    /// never told the format.
+    #[tokio::test]
+    async fn remote_round_trip_converts_to_pcapng_on_the_server() {
+        use crate::pcap::pcapng::testutil as ng;
+
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let (address, server, agent, context, _dir) = serve_remote_test().await;
+        let client = reqwest::Client::new();
+        wait_for_agent(&client, address).await;
+        let expected = ng::classic_packets(&std::fs::read(testdata("expected.pcap")).unwrap());
+
+        // The buffered POST form and the native GET form.
+        let post = client
+            .post(format!("http://{address}/api/pcap"))
+            .json(&json!({ "event_id": "1", "format": "pcapng" }))
+            .send()
+            .await
+            .unwrap();
+        let get = client
+            .get(format!(
+                "http://{address}/api/pcap?event_id=1&format=pcapng"
+            ))
+            .send()
+            .await
+            .unwrap();
+        for response in [post, get] {
+            assert_eq!(response.status(), StatusCode::OK);
+            let headers = response.headers().clone();
+            assert_eq!(
+                headers.get(reqwest::header::CONTENT_TYPE).unwrap(),
+                "application/x-pcapng"
+            );
+            assert!(
+                headers
+                    .get(reqwest::header::CONTENT_DISPOSITION)
+                    .unwrap()
+                    .to_str()
+                    .unwrap()
+                    .ends_with(".pcapng")
+            );
+            assert_eq!(headers.get("x-evebox-pcap-source").unwrap(), "test-sensor");
+            let body = response.bytes().await.unwrap();
+            let packets: Vec<(u64, u32, Vec<u8>)> = ng::packets(&body)
+                .into_iter()
+                .map(|packet| (packet.timestamp, packet.orig_len, packet.data))
+                .collect();
+            assert_eq!(packets, expected);
+            let comments = ng::section_comments(&body);
+            assert_eq!(comments.len(), 2);
+            assert!(
+                comments[0]
+                    .lines()
+                    .any(|line| line == "source: test-sensor")
+            );
+            assert!(comments[1].starts_with("evebox.event={"));
+        }
+
+        // A no-match on the native path is the pcapng empty capture.
+        let empty = client
+            .get(format!(
+                "http://{address}/api/pcap?source=test-sensor&format=pcapng\
+                 &start=2023-11-14T22:13:20%2B00:00&duration=5m&filter=tcp+port+9"
+            ))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(empty.status(), StatusCode::OK);
+        let body = empty.bytes().await.unwrap();
+        assert_eq!(ng::blocks(&body).len(), 2);
+        assert_eq!(ng::section_comments(&body).len(), 1);
+
+        wait_for_remote_cleanup(&context).await;
+        agent.abort();
+        server.abort();
+    }
+
+    /// The agent's upload reaches the server in HTTP chunks that split
+    /// the classic stream anywhere: the first is shorter than the file
+    /// header and converts to nothing, later ones end inside record
+    /// headers and packet data. The download is still a whole pcapng
+    /// file holding the same packets.
+    #[tokio::test]
+    async fn remote_pcapng_converts_an_upload_split_at_awkward_boundaries() {
+        use crate::pcap::pcapng::testutil as ng;
+
+        let (address, server, context, _dir) = serve_test_server(PcapSettings::default()).await;
+        let client = reqwest::Client::new();
+        let key = add_test_key(&context, "test-sensor").await;
+        let mut socket = connect_test_agent(address, Some(&key)).await;
+        wait_for_agent(&client, address).await;
+
+        let request_client = client.clone();
+        let browser = tokio::spawn(async move {
+            request_client
+                .get(format!(
+                    "http://{address}/api/pcap?event_id=1&format=pcapng"
+                ))
+                .send()
+                .await
+                .unwrap()
+        });
+        let (id, token) = next_pcap_request(&mut socket).await;
+
+        let classic = std::fs::read(testdata("expected.pcap")).unwrap();
+        let (body_tx, body_rx) = mpsc::channel::<Bytes>(1);
+        let body_stream = futures::stream::unfold(body_rx, |mut rx| async move {
+            rx.recv()
+                .await
+                .map(|chunk| (Ok::<Bytes, std::io::Error>(chunk), rx))
+        });
+        let upload_client = client.clone();
+        let upload_id = id.clone();
+        let upload_token = token.clone();
+        let upload = tokio::spawn(async move {
+            upload_client
+                .post(format!("http://{address}/api/agent/pcap/{upload_id}"))
+                .bearer_auth(upload_token)
+                .header(reqwest::header::CONTENT_TYPE, PCAP_CONTENT_TYPE)
+                .body(reqwest::Body::wrap_stream(body_stream))
+                .send()
+                .await
+                .unwrap()
+        });
+
+        // Fewer bytes than the classic file header: the response starts
+        // (the first upload chunk arrived) with nothing to send yet.
+        body_tx
+            .send(Bytes::copy_from_slice(&classic[..7]))
+            .await
+            .unwrap();
+        let response = browser.await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response
+                .headers()
+                .get(reqwest::header::CONTENT_TYPE)
+                .unwrap(),
+            "application/x-pcapng"
+        );
+
+        // The rest in pieces that line up with nothing, paced so they
+        // arrive as separate chunks.
+        let mut rest = &classic[7..];
+        for size in [10, 9, 13, 1, 40, 3, 17, 60].into_iter().cycle() {
+            if rest.is_empty() {
+                break;
+            }
+            let take = size.min(rest.len());
+            body_tx
+                .send(Bytes::copy_from_slice(&rest[..take]))
+                .await
+                .unwrap();
+            rest = &rest[take..];
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+        drop(body_tx);
+        assert_eq!(upload.await.unwrap().status(), StatusCode::OK);
+        send_result(
+            &mut socket,
+            &id,
+            &token,
+            PcapResultCode::Complete,
+            PcapUploadStatus::Complete,
+            Some(WireStats {
+                packets: 4,
+                bytes: classic.len() as u64,
+                files_scanned: 1,
+                ..Default::default()
+            }),
+        )
+        .await;
+
+        let body = tokio::time::timeout(Duration::from_secs(3), response.bytes())
+            .await
+            .expect("pcapng download did not complete")
+            .expect("pcapng download was torn");
+        let packets: Vec<(u64, u32, Vec<u8>)> = ng::packets(&body)
+            .into_iter()
+            .map(|packet| (packet.timestamp, packet.orig_len, packet.data))
+            .collect();
+        assert_eq!(packets, ng::classic_packets(&classic));
+        assert_eq!(ng::section_comments(&body).len(), 2);
+
+        wait_for_remote_cleanup(&context).await;
+        server.abort();
+    }
+
+    /// An agent that uploads something other than classic pcap cannot
+    /// be converted: the request fails honestly and the job is
+    /// cancelled, instead of a 200 with a broken file.
+    #[tokio::test]
+    async fn remote_pcapng_rejects_an_upload_that_is_not_classic_pcap() {
+        let (address, server, context, _dir) = serve_test_server(PcapSettings::default()).await;
+        let client = reqwest::Client::new();
+        let key = add_test_key(&context, "test-sensor").await;
+        let mut socket = connect_test_agent(address, Some(&key)).await;
+        wait_for_agent(&client, address).await;
+
+        let request_client = client.clone();
+        let browser = tokio::spawn(async move {
+            request_client
+                .get(format!(
+                    "http://{address}/api/pcap?event_id=1&format=pcapng"
+                ))
+                .send()
+                .await
+                .unwrap()
+        });
+        let (id, token) = next_pcap_request(&mut socket).await;
+        let upload_client = client.clone();
+        let upload_id = id.clone();
+        let upload_token = token.clone();
+        let upload = tokio::spawn(async move {
+            upload_client
+                .post(format!("http://{address}/api/agent/pcap/{upload_id}"))
+                .bearer_auth(upload_token)
+                .header(reqwest::header::CONTENT_TYPE, PCAP_CONTENT_TYPE)
+                .body("this is not a classic pcap stream")
+                .send()
+                .await
+        });
+
+        let response = browser.await.unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
+        assert_eq!(
+            response.json::<Value>().await.unwrap()["error"]["code"],
+            "format"
+        );
+        assert_eq!(
+            next_server_control(&mut socket).await,
+            ServerMessage::Cancel {
+                id: id.clone(),
+                token: token.clone(),
+            }
+        );
+        let _ = upload.await;
+        wait_for_remote_cleanup(&context).await;
+        server.abort();
+    }
 }

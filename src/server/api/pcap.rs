@@ -28,6 +28,7 @@ use crate::agent::protocol::{
 };
 #[cfg(all(test, not(windows)))]
 use crate::pcap::SpoolConfig;
+use crate::pcap::pcapng::{self, Transcoder};
 use crate::pcap::{self, FetchStats, FlowSelector, Limits, PcapFilter, PcapRequest};
 use crate::pcap::{FetchError, PcapSource};
 use crate::prelude::*;
@@ -38,6 +39,7 @@ use crate::server::client_addr::client_ip;
 // an absent one, and a blank time field never selects a mode.
 use crate::server::api::util::{error_response, present};
 use crate::server::main::SessionExtractor;
+use crate::server::pcap::annotate;
 use crate::server::pcap::tasks::{self, RemoteOutcome, UploadState};
 use crate::server::pcap::{PcapRouting, ResolvedPcapSource, RouteError};
 
@@ -47,6 +49,65 @@ const CHUNK_SIZE: usize = 64 * 1024;
 
 static PCAP_CONTENT_TYPE: HeaderValue =
     HeaderValue::from_static(crate::agent::protocol::PCAP_CONTENT_TYPE);
+static PCAPNG_CONTENT_TYPE: HeaderValue = HeaderValue::from_static("application/x-pcapng");
+
+/// Room for the pcapng metadata in a buffered POST body, on top of the
+/// converted packets. The metadata is a few bounded options: the event,
+/// the filter, the summary and the comments on one packet.
+const PCAPNG_BUFFER_SLACK: u64 = 1024 * 1024;
+
+/// The capture file format of a download.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum PcapFormat {
+    /// Classic pcap, exactly as the extraction engine produces it.
+    #[default]
+    Pcap,
+    /// pcapng, converted from the classic stream on the server, with
+    /// the event and request details embedded.
+    Pcapng,
+}
+
+impl PcapFormat {
+    /// Parse the request's `format` field; absent means classic pcap.
+    fn parse(value: Option<&str>) -> Result<Self, String> {
+        match value {
+            None | Some("pcap") => Ok(Self::Pcap),
+            Some("pcapng") => Ok(Self::Pcapng),
+            Some(other) => Err(format!("unknown format {other:?}; expected pcap or pcapng")),
+        }
+    }
+
+    /// The name used in the API and the audit log; also the filename
+    /// extension.
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Pcap => "pcap",
+            Self::Pcapng => "pcapng",
+        }
+    }
+
+    fn content_type(self) -> HeaderValue {
+        match self {
+            Self::Pcap => PCAP_CONTENT_TYPE.clone(),
+            Self::Pcapng => PCAPNG_CONTENT_TYPE.clone(),
+        }
+    }
+
+    /// The cap on a buffered POST body for an extraction limited to
+    /// `max_bytes` of classic pcap. A pcapng packet block is 16 bytes
+    /// larger than its classic record plus up to 3 bytes of padding. The
+    /// worst case is a capture of one-byte packets, where 17 bytes
+    /// become 36: a little over double, which the extra eighth covers.
+    fn buffer_limit(self, max_bytes: u64) -> u64 {
+        match self {
+            Self::Pcap => max_bytes,
+            Self::Pcapng => max_bytes
+                .saturating_mul(2)
+                .saturating_add(max_bytes / 8)
+                .saturating_add(PCAPNG_BUFFER_SLACK),
+        }
+    }
+}
 
 type PcapResponseResult = Result<Response, Box<Response>>;
 
@@ -89,6 +150,10 @@ pub(crate) struct PcapRequestBody {
     /// one local/remote source is available.
     #[serde(default)]
     pub source: Option<String>,
+    /// Output format: `pcap` (the default) or `pcapng`, which embeds
+    /// the event and request details.
+    #[serde(default)]
+    pub format: Option<String>,
 }
 
 /// `POST /api/pcap`: bounded, buffered quick extraction for an event's flow.
@@ -105,7 +170,11 @@ pub(crate) async fn post_pcap(
     // `native = false`: the POST caller buffers the response and reads
     // its body, so an empty result stays a structured JSON error it can
     // surface as a message.
-    let buffer_limit = context.pcap.settings.max_bytes;
+    // An unknown format is rejected by the handler; the limit it would
+    // have had is irrelevant.
+    let buffer_limit = PcapFormat::parse(present(&body.format))
+        .unwrap_or_default()
+        .buffer_limit(context.pcap.settings.max_bytes);
     let response = match handle(&context, &body, &user, remote, false).await {
         Ok(response) => response,
         Err(response) => *response,
@@ -318,10 +387,26 @@ async fn handle_inner(
         filter: "-".to_string(),
         window: "-".to_string(),
         source: "-".to_string(),
+        format: None,
         native,
     };
 
     let settings = &context.pcap.settings;
+
+    // The output format, checked first so every later audit line
+    // carries it. Nothing has been loaded and no permit is held.
+    let format = match PcapFormat::parse(present(&body.format)) {
+        Ok(format) => format,
+        Err(err) => {
+            return Err(fail(
+                &audit,
+                StatusCode::BAD_REQUEST,
+                "bad-format",
+                &format!("bad format: {err}"),
+            ));
+        }
+    };
+    audit.format = Some(format);
 
     // Load the event only when an event_id is given: needed for event
     // context, the event-relative window, and default mode.
@@ -445,8 +530,11 @@ async fn handle_inner(
                     }
                 });
                 warn!(
-                    "pcap: user={:?} remote={:?} event={:?} outcome=ambiguous-source",
-                    audit.user, audit.remote, audit.event_id
+                    "pcap: user={:?} remote={:?} event={:?} format={} outcome=ambiguous-source",
+                    audit.user,
+                    audit.remote,
+                    audit.event_id,
+                    audit.format_label()
                 );
                 return Err(Box::new(
                     (StatusCode::CONFLICT, Json(response)).into_response(),
@@ -455,7 +543,7 @@ async fn handle_inner(
         };
     audit.source = source.name().to_string();
 
-    let filename = filename(event_source, window.start.to_seconds());
+    let filename = filename(event_source, window.start.to_seconds(), format);
 
     // Pre-flight (native-download probe): event, source, window and max-size
     // are valid, so report success without taking a permit or spawning
@@ -468,6 +556,20 @@ async fn handle_inner(
         }))
         .into_response());
     }
+    // What a pcapng download says about itself. Built here, where the
+    // event, effective filter, window and source are all known.
+    let metadata = (format == PcapFormat::Pcapng).then(|| {
+        annotate::build(&annotate::Request {
+            event_id: body.event_id.as_deref(),
+            event: event_source,
+            filter: filter.as_ref(),
+            filter_description: &audit.filter,
+            window: &audit.window,
+            source: &audit.source,
+            extracted: &crate::datetime::DateTime::now(),
+        })
+    });
+
     // Concurrency is effectively unbounded, but a single global slot
     // still backstops the shared blocking pool. The slot doubles as
     // the supervisor's release signal when the request settles.
@@ -521,6 +623,7 @@ async fn handle_inner(
                 source,
                 request,
                 filename,
+                metadata,
                 audit,
                 global_permit,
                 source_permit,
@@ -533,6 +636,7 @@ async fn handle_inner(
                 entry,
                 request,
                 filename,
+                metadata,
                 audit,
                 global_permit,
                 source_permit,
@@ -564,16 +668,28 @@ struct AuditContext {
     window: String,
     /// The resolved local spool or connected agent name.
     source: String,
+    /// The requested output format; `None` until it has been parsed.
+    format: Option<PcapFormat>,
     /// The browser native-download form (`GET /api/pcap`): the client
     /// cannot read an error body, so an empty result becomes a valid,
     /// openable empty pcap instead of a JSON error saved as a `.pcap`.
     native: bool,
 }
 
+impl AuditContext {
+    /// The format for the audit line, "-" before it is known.
+    fn format_label(&self) -> &'static str {
+        self.format.map(PcapFormat::as_str).unwrap_or("-")
+    }
+}
+
 /// Response headers for a successful pcap download.
 fn pcap_headers(audit: &AuditContext, filename: &str) -> HeaderMap {
     let mut headers = HeaderMap::new();
-    headers.insert(CONTENT_TYPE, PCAP_CONTENT_TYPE.clone());
+    headers.insert(
+        CONTENT_TYPE,
+        audit.format.unwrap_or_default().content_type(),
+    );
     if let Ok(value) = HeaderValue::from_str(&format!("attachment; filename={filename}")) {
         headers.insert(CONTENT_DISPOSITION, value);
     }
@@ -638,6 +754,7 @@ async fn stream_local(
     source: PcapSource,
     request: PcapRequest,
     filename: String,
+    metadata: Option<pcapng::Metadata>,
     audit: AuditContext,
     global_permit: tokio::sync::OwnedSemaphorePermit,
     source_permit: tokio::sync::OwnedSemaphorePermit,
@@ -733,8 +850,11 @@ async fn stream_local(
                     // Both mean the blocking thread is stuck; release
                     // its slots and leave it detached.
                     warn!(
-                        "pcap: user={:?} remote={:?} event={:?} outcome=wedged",
-                        audit.user, audit.remote, audit.event_id
+                        "pcap: user={:?} remote={:?} event={:?} format={} outcome=wedged",
+                        audit.user,
+                        audit.remote,
+                        audit.event_id,
+                        audit.format_label()
                     );
                     warn!(
                         "PCAP extraction for event {:?} did not stop (no output progress for {:?}); its thread is still running detached, releasing its slots anyway",
@@ -743,30 +863,46 @@ async fn stream_local(
                 }
                 Some(Err(err)) => {
                     warn!(
-                        "pcap: user={:?} remote={:?} event={:?} outcome=join-error error={}",
-                        audit.user, audit.remote, audit.event_id, err
+                        "pcap: user={:?} remote={:?} event={:?} format={} outcome=join-error error={}",
+                        audit.user,
+                        audit.remote,
+                        audit.event_id,
+                        audit.format_label(),
+                        err
                     );
                 }
                 Some(Ok(Ok(stats))) => match reason.get() {
                     CancelCause::Timeout => {
                         warn!(
-                            "pcap: user={:?} remote={:?} event={:?} outcome=timeout",
-                            audit.user, audit.remote, audit.event_id
+                            "pcap: user={:?} remote={:?} event={:?} format={} outcome=timeout",
+                            audit.user,
+                            audit.remote,
+                            audit.event_id,
+                            audit.format_label()
                         );
                     }
                     CancelCause::Client => {
                         warn!(
-                            "pcap: user={:?} remote={:?} event={:?} outcome=aborted reason=client-closed bytes={}",
-                            audit.user, audit.remote, audit.event_id, stats.bytes
+                            "pcap: user={:?} remote={:?} event={:?} format={} outcome=aborted reason=client-closed bytes={}",
+                            audit.user,
+                            audit.remote,
+                            audit.event_id,
+                            audit.format_label(),
+                            stats.bytes
                         );
                     }
+                    CancelCause::Transcode => log_transcode_failure(&audit),
                     // Defensive: a cancelled token always has its
                     // cause set first, but never log a cancelled
                     // fetch as a success.
                     CancelCause::None if cancel.is_cancelled() => {
                         warn!(
-                            "pcap: user={:?} remote={:?} event={:?} outcome=aborted reason=client-closed bytes={}",
-                            audit.user, audit.remote, audit.event_id, stats.bytes
+                            "pcap: user={:?} remote={:?} event={:?} format={} outcome=aborted reason=client-closed bytes={}",
+                            audit.user,
+                            audit.remote,
+                            audit.event_id,
+                            audit.format_label(),
+                            stats.bytes
                         );
                     }
                     CancelCause::None => {
@@ -776,9 +912,14 @@ async fn stream_local(
                 Some(Ok(Err(err))) => {
                     if reason.get() == CancelCause::Timeout {
                         warn!(
-                            "pcap: user={:?} remote={:?} event={:?} outcome=timeout",
-                            audit.user, audit.remote, audit.event_id
+                            "pcap: user={:?} remote={:?} event={:?} format={} outcome=timeout",
+                            audit.user,
+                            audit.remote,
+                            audit.event_id,
+                            audit.format_label()
                         );
+                    } else if reason.get() == CancelCause::Transcode {
+                        log_transcode_failure(&audit);
                     } else {
                         match &err {
                             FetchError::Io(io) if io.kind() == std::io::ErrorKind::TimedOut => {
@@ -786,8 +927,11 @@ async fn stream_local(
                                 // client kept the connection open but
                                 // stopped reading.
                                 warn!(
-                                    "pcap: user={:?} remote={:?} event={:?} outcome=aborted reason=client-stalled",
-                                    audit.user, audit.remote, audit.event_id
+                                    "pcap: user={:?} remote={:?} event={:?} format={} outcome=aborted reason=client-stalled",
+                                    audit.user,
+                                    audit.remote,
+                                    audit.event_id,
+                                    audit.format_label()
                                 );
                             }
                             FetchError::Io(io) if io.kind() == std::io::ErrorKind::BrokenPipe => {
@@ -795,36 +939,51 @@ async fn stream_local(
                                 // mid-write: the response body was
                                 // dropped or cancelled.
                                 warn!(
-                                    "pcap: user={:?} remote={:?} event={:?} outcome=aborted reason=client-closed",
-                                    audit.user, audit.remote, audit.event_id
+                                    "pcap: user={:?} remote={:?} event={:?} format={} outcome=aborted reason=client-closed",
+                                    audit.user,
+                                    audit.remote,
+                                    audit.event_id,
+                                    audit.format_label()
                                 );
                             }
                             FetchError::NoCandidateFiles => {
                                 warn!(
-                                    "pcap: user={:?} remote={:?} event={:?} outcome=no-candidate-files",
-                                    audit.user, audit.remote, audit.event_id
+                                    "pcap: user={:?} remote={:?} event={:?} format={} outcome=no-candidate-files",
+                                    audit.user,
+                                    audit.remote,
+                                    audit.event_id,
+                                    audit.format_label()
                                 );
                             }
                             FetchError::NoMatch(stats) => {
                                 warn!(
-                                    "pcap: user={:?} remote={:?} event={:?} outcome=no-match files_scanned={} files_vanished={}",
+                                    "pcap: user={:?} remote={:?} event={:?} format={} outcome=no-match files_scanned={} files_vanished={}",
                                     audit.user,
                                     audit.remote,
                                     audit.event_id,
+                                    audit.format_label(),
                                     stats.files_scanned,
                                     stats.files_vanished,
                                 );
                             }
                             FetchError::Format(message) => {
                                 warn!(
-                                    "pcap: user={:?} remote={:?} event={:?} outcome=format error={:?}",
-                                    audit.user, audit.remote, audit.event_id, message
+                                    "pcap: user={:?} remote={:?} event={:?} format={} outcome=format error={:?}",
+                                    audit.user,
+                                    audit.remote,
+                                    audit.event_id,
+                                    audit.format_label(),
+                                    message
                                 );
                             }
                             FetchError::Io(io) => {
                                 error!(
-                                    "pcap: user={:?} remote={:?} event={:?} outcome=io error={}",
-                                    audit.user, audit.remote, audit.event_id, io
+                                    "pcap: user={:?} remote={:?} event={:?} format={} outcome=io error={}",
+                                    audit.user,
+                                    audit.remote,
+                                    audit.event_id,
+                                    audit.format_label(),
+                                    io
                                 );
                             }
                         }
@@ -876,13 +1035,29 @@ async fn stream_local(
             // Ended before any output byte: pure response shaping;
             // the supervisor logs the outcome.
             prestream.disarm();
-            return Err(Box::new(empty_response(end, &audit, &filename)));
+            return Err(Box::new(empty_response(
+                end,
+                &audit,
+                &filename,
+                metadata.as_ref(),
+            )));
         }
         Ok(Some(Frame::Data(first))) => first,
     };
 
+    // A pcapng download converts the classic stream from here on. The
+    // first chunk is converted before the headers are built, so a
+    // stream that is not classic pcap is an honest error, not a 200.
+    let mut transcoder = metadata.map(Transcoder::new);
     let mut queued = VecDeque::new();
-    queued.push_back(first);
+    match transcode_chunk(&mut transcoder, first) {
+        Ok(chunk) => queued.extend(chunk),
+        Err(err) => {
+            // Cause first, then cancel: the supervisor logs the outcome.
+            prestream.abort(CancelCause::Transcode);
+            return Err(transcode_error_response(&err));
+        }
+    }
 
     // The producer may already be done: when the whole output fit one
     // chunk the terminal frame is right behind it and the outcome —
@@ -918,6 +1093,11 @@ async fn stream_local(
                             ..
                         }
                     );
+                    // The classic stream is complete; so must the
+                    // conversion be.
+                    if let Err(err) = finish_transcode(&mut transcoder) {
+                        return Err(transcode_error_response(&err));
+                    }
                     let mut headers = pcap_headers(&audit, &filename);
                     if truncated {
                         headers.insert(
@@ -932,7 +1112,13 @@ async fn stream_local(
                 }
             };
         }
-        Ok(Frame::Data(chunk)) => queued.push_back(chunk),
+        Ok(Frame::Data(chunk)) => match transcode_chunk(&mut transcoder, chunk) {
+            Ok(chunk) => queued.extend(chunk),
+            Err(err) => {
+                prestream.abort(CancelCause::Transcode);
+                return Err(transcode_error_response(&err));
+            }
+        },
         Err(_) => {}
     }
 
@@ -952,6 +1138,7 @@ async fn stream_local(
         queued,
         finished: false,
         completion: completion.clone(),
+        transcoder,
     };
     let mut response = (headers, Body::from_stream(body_stream(state))).into_response();
     if let Some(completion) = completion {
@@ -1005,6 +1192,7 @@ async fn stream_agent(
     entry: Arc<AgentEntry>,
     request: PcapRequest,
     filename: String,
+    metadata: Option<pcapng::Metadata>,
     audit: AuditContext,
     global_permit: tokio::sync::OwnedSemaphorePermit,
     source_permit: tokio::sync::OwnedSemaphorePermit,
@@ -1205,17 +1393,38 @@ async fn stream_agent(
             task_guard.disarm_cancel();
             prestream.disarm();
             Err(Box::new(remote_empty_response(
-                outcome, stats, &audit, &filename,
+                outcome,
+                stats,
+                &audit,
+                &filename,
+                metadata.as_ref(),
             )))
         }
         RemoteFirst::Data(first) => {
+            // Byte accounting stays on the classic bytes the agent
+            // uploaded, whatever they are converted to.
+            let first_len = u64::try_from(first.len()).unwrap_or(u64::MAX);
+            // As on the local path, the first chunk is converted before
+            // the headers are built. An agent's first HTTP chunk can be
+            // shorter than the classic file header and convert to
+            // nothing; the body then starts with a later chunk.
+            let mut transcoder = metadata.map(Transcoder::new);
+            let first = match transcode_chunk(&mut transcoder, first) {
+                Ok(first) => first,
+                Err(err) => {
+                    prestream.disarm();
+                    log_remote_failure(&audit, "format", &err.to_string(), None);
+                    // Dropping the task guard cancels the agent's job.
+                    return Err(transcode_error_response(&err));
+                }
+            };
             let audit = Arc::new(audit);
             let headers = pcap_headers(&audit, &filename);
             let completion = (!audit.native).then(PostCompletion::default);
             let (frame_tx, frame_rx) = mpsc::channel::<Frame>(2);
             let supervisor_cancel = cancel.clone();
+            let supervisor_reason = reason.clone();
             let supervisor_audit = audit.clone();
-            let first_len = u64::try_from(first.len()).unwrap_or(u64::MAX);
             let mut upload = upload_rx.borrow().clone();
 
             tokio::spawn(async move {
@@ -1348,10 +1557,14 @@ async fn stream_agent(
                             break ProducerEnd::Io;
                         }
                         Event::Cancelled => {
-                            failure = (
-                                "client-closed",
-                                "browser cancelled the pcap response".to_string(),
-                            );
+                            failure = if supervisor_reason.get() == CancelCause::Transcode {
+                                ("format", "pcapng conversion failed".to_string())
+                            } else {
+                                (
+                                    "client-closed",
+                                    "browser cancelled the pcap response".to_string(),
+                                )
+                            };
                             break ProducerEnd::Io;
                         }
                         Event::Idle => {
@@ -1409,14 +1622,13 @@ async fn stream_agent(
                 cancel,
                 done: false,
             };
-            let mut queued = VecDeque::new();
-            queued.push_back(first);
             let state = BodyState {
                 rx: frame_rx,
                 guard,
-                queued,
+                queued: first.into_iter().collect(),
                 finished: false,
                 completion: completion.clone(),
+                transcoder,
             };
             prestream.disarm();
             let mut response = (headers, Body::from_stream(body_stream(state))).into_response();
@@ -1444,7 +1656,7 @@ fn log_remote_failure(
 ) {
     let stats = stats.unwrap_or_default();
     warn!(
-        "pcap: user={:?} remote={:?} event={:?} source={:?} mode={} filter={:?} window={:?} outcome={} message={:?} packets={} bytes={} files_scanned={} files_vanished={} truncated={}",
+        "pcap: user={:?} remote={:?} event={:?} source={:?} mode={} filter={:?} window={:?} format={} outcome={} message={:?} packets={} bytes={} files_scanned={} files_vanished={} truncated={}",
         audit.user,
         audit.remote,
         audit.event_id,
@@ -1452,6 +1664,7 @@ fn log_remote_failure(
         audit.mode,
         audit.filter,
         audit.window,
+        audit.format_label(),
         outcome,
         message,
         stats.packets,
@@ -1469,6 +1682,7 @@ fn remote_empty_response(
     result_stats: Option<crate::agent::protocol::WireStats>,
     audit: &AuditContext,
     filename: &str,
+    metadata: Option<&pcapng::Metadata>,
 ) -> Response {
     match outcome {
         RemoteOutcome::Wait => unreachable!("Wait is not a terminal outcome"),
@@ -1476,7 +1690,12 @@ fn remote_empty_response(
             let truncated = stats.truncated;
             let stats: FetchStats = stats.into();
             log_success(audit, &stats);
-            empty_response(ProducerEnd::Complete { truncated }, audit, filename)
+            empty_response(
+                ProducerEnd::Complete { truncated },
+                audit,
+                filename,
+                metadata,
+            )
         }
         RemoteOutcome::NoCandidateFiles => {
             log_remote_failure(
@@ -1485,7 +1704,7 @@ fn remote_empty_response(
                 "no pcap files cover the requested time window",
                 result_stats,
             );
-            empty_response(ProducerEnd::NoCandidateFiles, audit, filename)
+            empty_response(ProducerEnd::NoCandidateFiles, audit, filename, metadata)
         }
         RemoteOutcome::NoMatch => {
             log_remote_failure(
@@ -1494,7 +1713,7 @@ fn remote_empty_response(
                 "no packets matched the requested filter",
                 result_stats,
             );
-            empty_response(ProducerEnd::NoMatch, audit, filename)
+            empty_response(ProducerEnd::NoMatch, audit, filename, metadata)
         }
         RemoteOutcome::Cancelled { message } => {
             let message = message.unwrap_or_else(|| "pcap agent cancelled the request".to_string());
@@ -1657,6 +1876,8 @@ enum CancelCause {
     None = 0,
     Timeout = 1,
     Client = 2,
+    /// The classic stream could not be converted to pcapng.
+    Transcode = 3,
 }
 
 /// Shared cancellation-cause cell: `set` is a compare-exchange from
@@ -1684,6 +1905,7 @@ impl CancelReason {
         match self.0.load(Ordering::SeqCst) {
             value if value == CancelCause::Timeout as u8 => CancelCause::Timeout,
             value if value == CancelCause::Client as u8 => CancelCause::Client,
+            value if value == CancelCause::Transcode as u8 => CancelCause::Transcode,
             _ => CancelCause::None,
         }
     }
@@ -1719,6 +1941,57 @@ struct BodyState {
     /// Present only for the buffered POST path, whose wrapper waits for the
     /// body to observe Done before committing response headers.
     completion: Option<PostCompletion>,
+    /// Present for a pcapng download: converts each classic chunk as it
+    /// is relayed. `queued` chunks are already converted.
+    transcoder: Option<Transcoder>,
+}
+
+/// Convert a classic pcap chunk for the response body. Without a
+/// transcoder (a classic download) the chunk passes through untouched.
+/// `None` means the chunk produced no output yet, as when it ends
+/// inside the classic file header; such chunks are skipped, not sent.
+fn transcode_chunk(
+    transcoder: &mut Option<Transcoder>,
+    chunk: Bytes,
+) -> Result<Option<Bytes>, pcapng::TranscodeError> {
+    let Some(transcoder) = transcoder else {
+        return Ok(Some(chunk));
+    };
+    // Each packet grows by 16 bytes plus padding; an eighth covers
+    // ordinary traffic without regrowing.
+    let mut out = Vec::with_capacity(chunk.len() + chunk.len() / 8 + 64);
+    transcoder.push(&chunk, &mut out)?;
+    Ok((!out.is_empty()).then(|| Bytes::from(out)))
+}
+
+/// The classic stream ended cleanly: check that the conversion did not
+/// end inside a record.
+fn finish_transcode(transcoder: &mut Option<Transcoder>) -> Result<(), pcapng::TranscodeError> {
+    match transcoder {
+        Some(transcoder) => transcoder.finish(),
+        None => Ok(()),
+    }
+}
+
+/// The 502 for a source whose stream could not be converted, known
+/// before the response headers were sent.
+fn transcode_error_response(err: &pcapng::TranscodeError) -> Box<Response> {
+    warn!("PCAP stream could not be converted to pcapng: {err}");
+    Box::new(error_response(
+        StatusCode::BAD_GATEWAY,
+        "format",
+        &err.to_string(),
+    ))
+}
+
+fn log_transcode_failure(audit: &AuditContext) {
+    warn!(
+        "pcap: user={:?} remote={:?} event={:?} format={} outcome=format error=\"pcapng conversion failed\"",
+        audit.user,
+        audit.remote,
+        audit.event_id,
+        audit.format_label()
+    );
 }
 
 /// Terminal status shared between the streaming body and the POST wrapper.
@@ -1747,41 +2020,70 @@ fn body_stream(state: BodyState) -> impl futures::Stream<Item = Result<Bytes, st
         if let Some(chunk) = state.queued.pop_front() {
             return Some((Ok(chunk), state));
         }
-        if state.finished {
-            return None;
-        }
-        match state.rx.recv().await {
-            Some(Frame::Data(chunk)) => Some((Ok(chunk), state)),
-            Some(Frame::Done(end)) => {
-                if matches!(
-                    &end,
-                    ProducerEnd::Complete {
-                        truncated: true,
-                        ..
-                    }
-                ) && let Some(completion) = &state.completion
-                {
-                    completion.mark_truncated();
-                }
-                state.guard.disarm();
-                state.finished = true;
-                match end {
-                    ProducerEnd::Format(_) | ProducerEnd::Io => {
-                        Some((Err(std::io::Error::other("pcap extraction failed")), state))
-                    }
-                    _ => None,
-                }
+        loop {
+            if state.finished {
+                return None;
             }
-            None => {
-                // Closed without a terminal frame: a producer panic,
-                // or a Done dropped on a stalled client. The producer
-                // is gone either way; disarm and end dirty.
-                state.guard.disarm();
-                state.finished = true;
-                Some((
-                    Err(std::io::Error::other("pcap extraction ended unexpectedly")),
-                    state,
-                ))
+            match state.rx.recv().await {
+                Some(Frame::Data(chunk)) => match transcode_chunk(&mut state.transcoder, chunk) {
+                    Ok(Some(chunk)) => return Some((Ok(chunk), state)),
+                    // Nothing to send yet: wait for the next chunk.
+                    Ok(None) => {}
+                    Err(err) => {
+                        // The source is not sending classic pcap. Stop
+                        // it and end dirty, like an I/O failure.
+                        warn!("PCAP stream could not be converted to pcapng: {err}");
+                        state.guard.abort(CancelCause::Transcode);
+                        state.finished = true;
+                        return Some((
+                            Err(std::io::Error::other("pcapng conversion failed")),
+                            state,
+                        ));
+                    }
+                },
+                Some(Frame::Done(end)) => {
+                    if matches!(
+                        &end,
+                        ProducerEnd::Complete {
+                            truncated: true,
+                            ..
+                        }
+                    ) && let Some(completion) = &state.completion
+                    {
+                        completion.mark_truncated();
+                    }
+                    state.guard.disarm();
+                    state.finished = true;
+                    return match end {
+                        ProducerEnd::Format(_) | ProducerEnd::Io => {
+                            Some((Err(std::io::Error::other("pcap extraction failed")), state))
+                        }
+                        _ => match finish_transcode(&mut state.transcoder) {
+                            Ok(()) => None,
+                            Err(err) => {
+                                // A complete classic stream cannot end
+                                // inside a record; do not pass a broken
+                                // file off as whole.
+                                warn!("PCAP stream could not be converted to pcapng: {err}");
+                                Some((
+                                    Err(std::io::Error::other("pcapng conversion failed")),
+                                    state,
+                                ))
+                            }
+                        },
+                    };
+                }
+                None => {
+                    // Closed without a terminal frame: a producer panic,
+                    // or a Done dropped on a stalled client. The producer
+                    // is gone either way; disarm and end dirty.
+                    state.guard.disarm();
+                    state.finished = true;
+                    return Some((
+                        Err(std::io::Error::other("pcap extraction ended unexpectedly")),
+                        state,
+                    ));
+                }
             }
         }
     })
@@ -1803,6 +2105,15 @@ struct DisconnectGuard {
 impl DisconnectGuard {
     /// Normal completion or handoff: do not cancel on drop.
     fn disarm(&mut self) {
+        self.done = true;
+    }
+
+    /// The response side is giving up for a reason of its own: record
+    /// the cause, stop the producer, and do not also report a client
+    /// disconnect on drop.
+    fn abort(&mut self, cause: CancelCause) {
+        self.reason.set(cause);
+        self.cancel.cancel();
         self.done = true;
     }
 }
@@ -1834,7 +2145,12 @@ fn empty_pcap_bytes() -> [u8; 24] {
 /// Shape the response for a fetch that ended before any output byte,
 /// purely from the terminal frame; outcome logging lives in the
 /// supervisor.
-fn empty_response(end: ProducerEnd, audit: &AuditContext, filename: &str) -> Response {
+fn empty_response(
+    end: ProducerEnd,
+    audit: &AuditContext,
+    filename: &str,
+    metadata: Option<&pcapng::Metadata>,
+) -> Response {
     // Empty non-fault outcomes on the native path become a valid empty capture.
     // Genuine format/I/O faults remain structured errors; the webapp's hidden
     // same-origin frame reads them and surfaces an in-app notification.
@@ -1846,11 +2162,15 @@ fn empty_response(end: ProducerEnd, audit: &AuditContext, filename: &str) -> Res
             ProducerEnd::Io => {
                 error_response(StatusCode::BAD_GATEWAY, "io", "pcap extraction failed")
             }
-            _ => (
-                pcap_headers(audit, filename),
-                Body::from(empty_pcap_bytes().to_vec()),
-            )
-                .into_response(),
+            _ => {
+                // A pcapng download still says what was asked for, even
+                // with no packets to show for it.
+                let body = match metadata {
+                    Some(metadata) => pcapng::empty_capture(metadata),
+                    None => empty_pcap_bytes().to_vec(),
+                };
+                (pcap_headers(audit, filename), Body::from(body)).into_response()
+            }
         };
     }
     match end {
@@ -1882,7 +2202,7 @@ fn empty_response(end: ProducerEnd, audit: &AuditContext, filename: &str) -> Res
 
 fn log_success(audit: &AuditContext, stats: &FetchStats) {
     info!(
-        "pcap: user={:?} remote={:?} event={:?} source={:?} mode={} filter={:?} window={:?} outcome=ok packets={} bytes={} files_scanned={} files_vanished={} truncated={}",
+        "pcap: user={:?} remote={:?} event={:?} source={:?} mode={} filter={:?} window={:?} format={} outcome=ok packets={} bytes={} files_scanned={} files_vanished={} truncated={}",
         audit.user,
         audit.remote,
         audit.event_id,
@@ -1890,6 +2210,7 @@ fn log_success(audit: &AuditContext, stats: &FetchStats) {
         audit.mode,
         audit.filter,
         audit.window,
+        audit.format_label(),
         stats.packets,
         stats.bytes,
         stats.files_scanned,
@@ -1997,7 +2318,7 @@ impl Write for ChannelWriter {
 /// and build the error response.
 fn fail(audit: &AuditContext, status: StatusCode, code: &str, message: &str) -> Box<Response> {
     warn!(
-        "pcap: user={:?} remote={:?} event={:?} source={:?} mode={} filter={:?} window={:?} outcome={} message={:?}",
+        "pcap: user={:?} remote={:?} event={:?} source={:?} mode={} filter={:?} window={:?} format={} outcome={} message={:?}",
         audit.user,
         audit.remote,
         audit.event_id,
@@ -2005,6 +2326,7 @@ fn fail(audit: &AuditContext, status: StatusCode, code: &str, message: &str) -> 
         audit.mode,
         audit.filter,
         audit.window,
+        audit.format_label(),
         code,
         message
     );
@@ -2169,8 +2491,9 @@ fn derive_flow(
 }
 
 /// Download filename: `<sid|flow_id|event>-<epoch>.pcap` for an event
-/// request, `capture-<epoch>.pcap` for a standalone one.
-fn filename(source: Option<&serde_json::Value>, ts_secs: i64) -> String {
+/// request, `capture-<epoch>.pcap` for a standalone one, with a
+/// `.pcapng` extension for that format.
+fn filename(source: Option<&serde_json::Value>, ts_secs: i64, format: PcapFormat) -> String {
     let id = match source {
         Some(source) => source["alert"]["signature_id"]
             .as_u64()
@@ -2179,7 +2502,7 @@ fn filename(source: Option<&serde_json::Value>, ts_secs: i64) -> String {
             .unwrap_or_else(|| "event".to_string()),
         None => "capture".to_string(),
     };
-    format!("{id}-{ts_secs}.pcap")
+    format!("{id}-{ts_secs}.{}", format.as_str())
 }
 
 fn describe_selector(selector: &FlowSelector) -> String {
@@ -3134,6 +3457,7 @@ mod test {
             queued: VecDeque::from([Bytes::from_static(b"first")]),
             finished: false,
             completion: None,
+            transcoder: None,
         }
     }
 
@@ -3870,6 +4194,7 @@ mod test {
             filter: "all".to_string(),
             window: "test".to_string(),
             source: "sensor-a".to_string(),
+            format: Some(PcapFormat::Pcap),
             native: false,
         }
     }
@@ -3889,7 +4214,7 @@ mod test {
             }),
         };
         let outcome = tasks::classify_result(&result, &UploadState::Pending, true, 0);
-        let response = remote_empty_response(outcome, result.stats, &audit, "capture.pcap");
+        let response = remote_empty_response(outcome, result.stats, &audit, "capture.pcap", None);
         assert_eq!(response.status(), StatusCode::OK);
 
         let result = PcapResult {
@@ -3903,7 +4228,7 @@ mod test {
             bytes: 0,
         };
         let outcome = tasks::classify_result(&result, &upload, true, 0);
-        let response = remote_empty_response(outcome, result.stats, &audit, "capture.pcap");
+        let response = remote_empty_response(outcome, result.stats, &audit, "capture.pcap", None);
         assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
     }
 
@@ -3917,6 +4242,7 @@ mod test {
             None,
             &audit,
             "capture.pcap",
+            None,
         );
         assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
     }
@@ -3980,5 +4306,581 @@ mod test {
                 token: "secret".to_string(),
             }
         );
+    }
+
+    // pcapng output. The classic tests above stay untouched: a classic
+    // request never meets the transcoder.
+
+    use crate::pcap::pcapng::testutil as ng;
+
+    fn pcapng_request(event_id: &str) -> PcapRequestBody {
+        PcapRequestBody {
+            event_id: Some(event_id.to_string()),
+            format: Some("pcapng".to_string()),
+            ..Default::default()
+        }
+    }
+
+    /// The fixture event moved onto the second flow packet
+    /// (1700000020.000000), so that packet is the one that "raised" it.
+    /// The derived window then covers the first three flow packets.
+    fn event_on_second_packet() -> serde_json::Value {
+        let mut event = matching_event();
+        event["timestamp"] = json!("2023-11-14T22:13:40.000000+0000");
+        event
+    }
+
+    /// The pcapng output holds exactly the packets of the classic one.
+    fn assert_same_packets(pcapng: &[u8], classic: &[u8]) {
+        let converted: Vec<(u64, u32, Vec<u8>)> = ng::packets(pcapng)
+            .into_iter()
+            .map(|packet| (packet.timestamp, packet.orig_len, packet.data))
+            .collect();
+        assert_eq!(converted, ng::classic_packets(classic));
+    }
+
+    fn assert_pcapng_headers(headers: &HeaderMap) {
+        assert_eq!(headers.get(CONTENT_TYPE).unwrap(), "application/x-pcapng");
+        let disposition = headers.get(CONTENT_DISPOSITION).unwrap().to_str().unwrap();
+        assert!(
+            disposition.ends_with(".pcapng"),
+            "disposition={disposition}"
+        );
+    }
+
+    async fn post(context: &Arc<ServerContext>, body: PcapRequestBody) -> Response {
+        let session = Arc::new(crate::server::session::Session::anonymous(Some(
+            "tester".to_string(),
+        )));
+        post_pcap(
+            State(context.clone()),
+            SessionExtractor(session),
+            Extension(ConnectInfo("127.0.0.1:12345".parse().unwrap())),
+            HeaderMap::new(),
+            Json(body),
+        )
+        .await
+    }
+
+    #[tokio::test]
+    async fn pcapng_download_embeds_the_event_and_keeps_the_packets() {
+        let dir = tempfile::tempdir().unwrap();
+        let context = context_with_event(
+            dir.path(),
+            event_on_second_packet(),
+            PcapSettings::default(),
+        )
+        .await;
+        let (status, _headers, classic) = run(&context, request("1")).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(ng::classic_packets(&classic).len(), 3);
+        wait_for("supervisor settled", || permits_free(&context)).await;
+
+        // The buffered POST form and the native GET form.
+        for native in [false, true] {
+            let (status, headers, body) = run_with(&context, pcapng_request("1"), native).await;
+            assert_eq!(
+                status,
+                StatusCode::OK,
+                "body={:?}",
+                String::from_utf8_lossy(&body)
+            );
+            assert_pcapng_headers(&headers);
+            assert_eq!(
+                headers.get("x-evebox-pcap-source").unwrap(),
+                crate::server::agents::LOCAL_PCAP_SOURCE_NAME
+            );
+            assert_same_packets(&body, &classic);
+
+            // The section header: the request summary, then the event.
+            let comments = ng::section_comments(&body);
+            assert_eq!(comments.len(), 2);
+            let summary: Vec<&str> = comments[0].lines().collect();
+            assert_eq!(summary[0], "EveBox packet capture");
+            for line in [
+                "event-id: 1",
+                "event-type: alert",
+                "signature: [?:2000001:?]",
+                "sensor: test-sensor",
+                "flow-id: 987654321",
+                "community-id: 1:CimBp/BwHH4HNmnsOD+5ApYAEHw=",
+                // As the datastore returns it.
+                "timestamp: 2023-11-14T22:13:40.000000Z",
+                "filter: proto=17 10.1.1.5:4000 192.0.2.10:53",
+                "source: (server)",
+            ] {
+                assert!(summary.contains(&line), "missing {line:?} in {summary:?}");
+            }
+            let embedded: serde_json::Value =
+                serde_json::from_str(comments[1].strip_prefix("evebox.event=").unwrap()).unwrap();
+            assert_eq!(embedded["alert"]["signature_id"], 2000001);
+            assert_eq!(embedded["src_ip"], "10.1.1.5");
+            for stripped in ["evebox", "tags", "packet", "payload", "payload_printable"] {
+                assert!(embedded.get(stripped).is_none(), "{stripped} was embedded");
+            }
+
+            // The interface: who captured it, and with what filter.
+            let selector = pcap::selector_from_event(&event_on_second_packet()).unwrap();
+            let mut filter = vec![0u8];
+            filter.extend_from_slice(selector.to_bpf().as_bytes());
+            assert_eq!(
+                ng::interface_options(&body),
+                vec![
+                    (3, b"sensor test-sensor, source (server)".to_vec()),
+                    (9, vec![6]),
+                    (11, filter),
+                ]
+            );
+
+            // Only the packet that raised the event is annotated.
+            let packets = ng::packets(&body);
+            assert_eq!(
+                packets[1].comments,
+                vec![
+                    "Suricata alert: [?:2000001:?]".to_string(),
+                    "Event details\nalert.signature_id: 2000001\nevent_type: alert\nevent_id: 1"
+                        .to_string(),
+                ]
+            );
+            assert!(packets[0].comments.is_empty());
+            assert!(packets[2].comments.is_empty());
+            wait_for("supervisor settled", || permits_free(&context)).await;
+        }
+    }
+
+    /// The event's timestamp matches no packet (as for an event logged
+    /// from a pseudo packet): nothing is annotated, and the event is
+    /// still in the section header.
+    #[tokio::test]
+    async fn pcapng_without_a_matching_packet_annotates_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let context =
+            context_with_event(dir.path(), matching_event(), PcapSettings::default()).await;
+        let (status, headers, body) = run(&context, pcapng_request("1")).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_pcapng_headers(&headers);
+        assert_same_packets(&body, &std::fs::read(testdata("expected.pcap")).unwrap());
+        assert_eq!(ng::section_comments(&body).len(), 2);
+        assert!(
+            ng::packets(&body)
+                .iter()
+                .all(|packet| packet.comments.is_empty())
+        );
+    }
+
+    /// A sensor can stamp the event and the spooled packet microseconds
+    /// apart. An event that carries its packet is found by those bytes.
+    #[tokio::test]
+    async fn pcapng_finds_the_packet_by_its_bytes_when_timestamps_differ() {
+        let classic = ng::classic_packets(&std::fs::read(testdata("expected.pcap")).unwrap());
+        let (timestamp, _, data) = &classic[1];
+        assert_eq!(*timestamp, 1_700_000_020_000_000);
+        let mut event = matching_event();
+        // Eight microseconds before the packet's own timestamp.
+        event["timestamp"] = json!("2023-11-14T22:13:39.999992+0000");
+        event["packet"] = json!(BASE64_STANDARD.encode(data));
+
+        let dir = tempfile::tempdir().unwrap();
+        let context = context_with_event(dir.path(), event, PcapSettings::default()).await;
+        let (status, _headers, body) = run(&context, pcapng_request("1")).await;
+        assert_eq!(status, StatusCode::OK);
+        let packets = ng::packets(&body);
+        let annotated: Vec<&ng::Packet> = packets
+            .iter()
+            .filter(|packet| !packet.comments.is_empty())
+            .collect();
+        assert_eq!(annotated.len(), 1);
+        assert_eq!(annotated[0].timestamp, *timestamp);
+        assert_eq!(annotated[0].data, *data);
+        assert_eq!(annotated[0].comments[0], "Suricata alert: [?:2000001:?]");
+        // The event's copy of the packet finds it and is not embedded.
+        let embedded = &ng::section_comments(&body)[1];
+        assert!(embedded.starts_with("evebox.event={"));
+        assert!(!embedded.contains("\"packet\""));
+    }
+
+    /// With a user filter other flows can share the event's timestamp,
+    /// so no packet is annotated even when one matches it.
+    #[tokio::test]
+    async fn pcapng_with_a_user_filter_annotates_no_packet() {
+        let dir = tempfile::tempdir().unwrap();
+        let context = context_with_event(
+            dir.path(),
+            event_on_second_packet(),
+            PcapSettings::default(),
+        )
+        .await;
+        let expression = "udp and host 10.1.1.5";
+        let body = PcapRequestBody {
+            before: Some("1m".to_string()),
+            after: Some("1m".to_string()),
+            filter: Some(expression.to_string()),
+            ..pcapng_request("1")
+        };
+        let (status, _headers, body) = run(&context, body).await;
+        assert_eq!(status, StatusCode::OK);
+        let packets = ng::packets(&body);
+        assert!(
+            packets
+                .iter()
+                .any(|packet| packet.timestamp == 1_700_000_020_000_000)
+        );
+        assert!(packets.iter().all(|packet| packet.comments.is_empty()));
+        // The event and the filter are still recorded.
+        assert_eq!(ng::section_comments(&body).len(), 2);
+        let mut filter = vec![0u8];
+        filter.extend_from_slice(expression.as_bytes());
+        assert!(ng::interface_options(&body).contains(&(11, filter)));
+    }
+
+    /// A standalone request has no event: the file carries the request
+    /// details only.
+    #[tokio::test]
+    async fn pcapng_standalone_request_has_request_details_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let context =
+            context_with_event(dir.path(), matching_event(), PcapSettings::default()).await;
+        let standalone = |format: Option<&str>| PcapRequestBody {
+            start: Some(FIXTURE_START.to_string()),
+            duration: Some("5m".to_string()),
+            format: format.map(str::to_string),
+            ..Default::default()
+        };
+        let (status, _headers, classic) = run(&context, standalone(None)).await;
+        assert_eq!(status, StatusCode::OK);
+        wait_for("supervisor settled", || permits_free(&context)).await;
+
+        let (status, headers, body) = run(&context, standalone(Some("pcapng"))).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_pcapng_headers(&headers);
+        let disposition = headers.get(CONTENT_DISPOSITION).unwrap().to_str().unwrap();
+        assert!(disposition.contains("capture-"), "{disposition}");
+        assert_same_packets(&body, &classic);
+
+        let comments = ng::section_comments(&body);
+        assert_eq!(comments.len(), 1);
+        assert!(!comments[0].contains("event"), "{}", comments[0]);
+        assert!(!comments[0].contains("community-id"), "{}", comments[0]);
+        assert!(comments[0].lines().any(|line| line == "filter: all"));
+        // No interface name, no filter.
+        assert_eq!(
+            ng::interface_options(&body),
+            vec![(3, b"source (server)".to_vec()), (9, vec![6])]
+        );
+        assert!(
+            ng::packets(&body)
+                .iter()
+                .all(|packet| packet.comments.is_empty())
+        );
+    }
+
+    #[tokio::test]
+    async fn unknown_format_returns_400_bad_format() {
+        let dir = tempfile::tempdir().unwrap();
+        let context =
+            context_with_event(dir.path(), matching_event(), PcapSettings::default()).await;
+        let body = || PcapRequestBody {
+            format: Some("pcap-ng".to_string()),
+            ..request("1")
+        };
+        for native in [false, true] {
+            let (status, _headers, out) = run_with(&context, body(), native).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST);
+            let json: serde_json::Value = serde_json::from_slice(&out).unwrap();
+            assert_eq!(json["error"]["code"], "bad-format");
+        }
+        let (status, out) = run_validate(&context, body()).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let json: serde_json::Value = serde_json::from_slice(&out).unwrap();
+        assert_eq!(json["error"]["code"], "bad-format");
+        // The buffered POST wrapper passes the error through.
+        let response = post(&context, body()).await;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        // No permit was ever taken.
+        assert!(permits_free(&context));
+
+        // Explicit `pcap`, and a blank value, are the classic default.
+        for format in ["pcap", " "] {
+            let body = PcapRequestBody {
+                format: Some(format.to_string()),
+                ..request("1")
+            };
+            let (status, headers, out) = run(&context, body).await;
+            assert_eq!(status, StatusCode::OK);
+            assert_eq!(
+                headers.get(CONTENT_TYPE).unwrap(),
+                "application/vnd.tcpdump.pcap"
+            );
+            assert_eq!(out, std::fs::read(testdata("expected.pcap")).unwrap());
+            wait_for("supervisor settled", || permits_free(&context)).await;
+        }
+    }
+
+    #[tokio::test]
+    async fn validate_returns_pcapng_filename() {
+        let dir = tempfile::tempdir().unwrap();
+        let context =
+            context_with_event(dir.path(), matching_event(), PcapSettings::default()).await;
+        let (status, out) = run_validate(&context, pcapng_request("1")).await;
+        assert_eq!(status, StatusCode::OK);
+        let json: serde_json::Value = serde_json::from_slice(&out).unwrap();
+        let filename = json["filename"].as_str().unwrap();
+        assert!(filename.starts_with("2000001-"), "{filename}");
+        assert!(filename.ends_with(".pcapng"), "{filename}");
+
+        // The same request in the default format keeps its `.pcap` name.
+        let (_status, out) = run_validate(&context, request("1")).await;
+        let json: serde_json::Value = serde_json::from_slice(&out).unwrap();
+        assert!(json["filename"].as_str().unwrap().ends_with(".pcap"));
+        assert!(permits_free(&context));
+    }
+
+    /// The native path's valid empty capture, in pcapng: a section
+    /// header that still describes the request, and the interface block
+    /// tcpdump requires.
+    #[tokio::test]
+    async fn native_pcapng_no_match_returns_empty_capture() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut event = matching_event();
+        event["dest_ip"] = json!("203.0.113.9");
+        let context = context_with_event(dir.path(), event, PcapSettings::default()).await;
+        let (status, headers, body) = run_native(&context, pcapng_request("1")).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_pcapng_headers(&headers);
+
+        let blocks = ng::blocks(&body);
+        assert_eq!(blocks.len(), 2);
+        assert_eq!(blocks[1].block_type, 1);
+        // Ethernet, as in the classic empty capture.
+        assert_eq!(&blocks[1].body[0..2], &1u16.to_le_bytes());
+        let comments = ng::section_comments(&body);
+        assert_eq!(comments.len(), 2);
+        assert!(comments[0].lines().any(|line| line == "event-id: 1"));
+
+        // libpcap opens it and finds no packets.
+        let path = dir.path().join("empty.pcapng");
+        std::fs::write(&path, &body).unwrap();
+        assert_eq!(crate::pcap::testutil::count_packets(&path), 0);
+        wait_for("supervisor settled", || permits_free(&context)).await;
+
+        // The buffered path still reports the structured error.
+        let (status, _headers, body) = run(&context, pcapng_request("1")).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(json["error"]["code"], "no-match");
+    }
+
+    /// No input bytes, no output bytes: the empty-but-truncated 200 is
+    /// the same in pcapng, so the webapp's emptiness check still works.
+    #[tokio::test]
+    async fn pcapng_truncated_before_first_packet_returns_empty_200() {
+        let dir = tempfile::tempdir().unwrap();
+        let settings = PcapSettings {
+            max_bytes: 30,
+            ..Default::default()
+        };
+        let context = context_with_event(dir.path(), matching_event(), settings).await;
+        let response = post(&context, pcapng_request("1")).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.headers().get("x-evebox-pcap-truncated").unwrap(),
+            "true"
+        );
+        assert_pcapng_headers(response.headers());
+        let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        assert!(body.is_empty());
+        wait_for("supervisor settled", || permits_free(&context)).await;
+    }
+
+    /// `max_size` bounds the classic stream, so a capture that just
+    /// fits the limit still downloads in pcapng even though the pcapng
+    /// file is larger than the limit.
+    #[tokio::test]
+    async fn pcapng_post_at_max_bytes_succeeds() {
+        let dir = tempfile::tempdir().unwrap();
+        let expected = std::fs::read(testdata("expected.pcap")).unwrap();
+        let settings = PcapSettings {
+            max_bytes: expected.len() as u64,
+            ..Default::default()
+        };
+        let context = context_with_event(dir.path(), matching_event(), settings).await;
+        let response = post(&context, pcapng_request("1")).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert!(response.headers().get("x-evebox-pcap-truncated").is_none());
+        let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        assert!(body.len() > expected.len());
+        assert_same_packets(&body, &expected);
+    }
+
+    /// A capture spanning several chunks is converted chunk by chunk as
+    /// it streams, and limit truncation is still reported: the same
+    /// packets as the classic download, in a body larger than the limit.
+    #[tokio::test]
+    async fn pcapng_multi_chunk_post_converts_every_chunk() {
+        let dir = tempfile::tempdir().unwrap();
+        let spool = dir.path().join("spool");
+        std::fs::create_dir(&spool).unwrap();
+        write_large_spool(&spool);
+        let max_bytes = (CHUNK_SIZE * 3) as u64;
+        let settings = PcapSettings {
+            max_bytes,
+            ..Default::default()
+        };
+        let context = context_with_event_and_spool(
+            dir.path(),
+            matching_event(),
+            settings,
+            SpoolConfig::new(spool, None),
+        )
+        .await;
+
+        let response = post(&context, request("1")).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let classic = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        wait_for("supervisor settled", || permits_free(&context)).await;
+
+        let response = post(&context, pcapng_request("1")).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.headers().get("x-evebox-pcap-truncated").unwrap(),
+            "true"
+        );
+        let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        assert!(body.len() as u64 > max_bytes);
+        assert!(ng::packets(&body).len() > 100);
+        assert_same_packets(&body, &classic);
+    }
+
+    fn test_metadata() -> pcapng::Metadata {
+        pcapng::Metadata {
+            userappl: "EveBox test".to_string(),
+            section_comments: vec!["summary".to_string()],
+            ..Default::default()
+        }
+    }
+
+    /// A body state converting to pcapng, with nothing queued, and the
+    /// cancellation cause it reports through.
+    fn pcapng_body_state(
+        rx: mpsc::Receiver<Frame>,
+        cancel: &CancellationToken,
+    ) -> (BodyState, CancelReason) {
+        let reason = CancelReason::new();
+        let state = BodyState {
+            rx,
+            guard: DisconnectGuard {
+                reason: reason.clone(),
+                cancel: cancel.clone(),
+                done: false,
+            },
+            queued: VecDeque::new(),
+            finished: false,
+            completion: None,
+            transcoder: Some(Transcoder::new(test_metadata())),
+        };
+        (state, reason)
+    }
+
+    /// Chunks split anywhere — inside the file header, inside a record
+    /// header, inside packet data — convert to the same file as the
+    /// whole stream at once. Chunks that complete nothing are skipped.
+    #[tokio::test]
+    async fn body_stream_converts_chunks_split_anywhere() {
+        let classic = std::fs::read(testdata("expected.pcap")).unwrap();
+        let mut expected = Vec::new();
+        let mut transcoder = Transcoder::new(test_metadata());
+        transcoder.push(&classic, &mut expected).unwrap();
+        transcoder.finish().unwrap();
+
+        let (tx, rx) = mpsc::channel::<Frame>(256);
+        let mut rest = classic.as_slice();
+        for size in [1, 10, 12, 5, 3, 16, 50, 1, 1, 100].into_iter().cycle() {
+            if rest.is_empty() {
+                break;
+            }
+            let take = size.min(rest.len());
+            tx.try_send(Frame::Data(Bytes::copy_from_slice(&rest[..take])))
+                .unwrap();
+            rest = &rest[take..];
+        }
+        tx.try_send(Frame::Done(ProducerEnd::Complete { truncated: false }))
+            .unwrap();
+
+        let cancel = CancellationToken::new();
+        let (state, _reason) = pcapng_body_state(rx, &cancel);
+        use futures::StreamExt;
+        let chunks: Vec<Bytes> = body_stream(state)
+            .map(|chunk| chunk.unwrap())
+            .collect()
+            .await;
+        assert!(chunks.iter().all(|chunk| !chunk.is_empty()));
+        assert_eq!(chunks.concat(), expected);
+        assert!(!cancel.is_cancelled());
+    }
+
+    /// A stream that is not classic pcap cannot be converted: the body
+    /// errors instead of ending cleanly, and the producer is stopped
+    /// with the conversion as the recorded cause, not a client
+    /// disconnect.
+    #[tokio::test]
+    async fn body_stream_conversion_failure_errors_the_body_and_stops_the_producer() {
+        let (tx, rx) = mpsc::channel::<Frame>(16);
+        tx.try_send(Frame::Data(Bytes::from_static(
+            b"this is not a classic pcap stream",
+        )))
+        .unwrap();
+        let cancel = CancellationToken::new();
+        let (state, reason) = pcapng_body_state(rx, &cancel);
+        let body = Body::from_stream(body_stream(state));
+        assert!(to_bytes(body, usize::MAX).await.is_err());
+        assert!(cancel.is_cancelled());
+        assert_eq!(reason.get(), CancelCause::Transcode);
+        drop(tx);
+    }
+
+    /// A stream reported complete that ends inside a record must not be
+    /// passed off as a whole file.
+    #[tokio::test]
+    async fn body_stream_partial_record_at_clean_end_errors_the_body() {
+        let classic = std::fs::read(testdata("expected.pcap")).unwrap();
+        let (tx, rx) = mpsc::channel::<Frame>(16);
+        tx.try_send(Frame::Data(Bytes::copy_from_slice(
+            &classic[..classic.len() - 1],
+        )))
+        .unwrap();
+        tx.try_send(Frame::Done(ProducerEnd::Complete { truncated: false }))
+            .unwrap();
+        let cancel = CancellationToken::new();
+        let (state, reason) = pcapng_body_state(rx, &cancel);
+        let body = Body::from_stream(body_stream(state));
+        assert!(to_bytes(body, usize::MAX).await.is_err());
+        // The producer had already finished: nothing to cancel.
+        assert!(!cancel.is_cancelled());
+        assert_eq!(reason.get(), CancelCause::None);
+    }
+
+    #[test]
+    fn pcapng_buffer_limit_covers_the_converted_capture() {
+        assert_eq!(PcapFormat::Pcap.buffer_limit(8_000_000), 8_000_000);
+        assert_eq!(
+            PcapFormat::Pcapng.buffer_limit(8_000_000),
+            17_000_000 + 1024 * 1024
+        );
+        assert_eq!(PcapFormat::Pcapng.buffer_limit(u64::MAX), u64::MAX);
+
+        // The capture that grows the most: nothing but one-byte
+        // packets, enough of them that the fixed slack does not hide
+        // the per-packet growth.
+        let mut classic = crate::util::pcap::create_header(1);
+        let record = crate::util::pcap::create_record_raw(1_700_000_000, 0, 1, &[0xaa]);
+        for _ in 0..600_000 {
+            classic.extend_from_slice(&record);
+        }
+        let mut converted = Vec::new();
+        let mut transcoder = Transcoder::new(test_metadata());
+        transcoder.push(&classic, &mut converted).unwrap();
+        transcoder.finish().unwrap();
+        assert!(converted.len() > classic.len() * 2 + 1024 * 1024);
+        assert!(converted.len() as u64 <= PcapFormat::Pcapng.buffer_limit(classic.len() as u64));
     }
 }

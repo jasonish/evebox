@@ -45,6 +45,7 @@ import {
 import { parse_timestamp } from "./datetime";
 import { parseRule, RuleOption, ruleReferences } from "./rule";
 import { automaticPcapSource, pcapErrorMessage } from "./PcapDownload";
+import { pcapFormatPreference } from "./preferences";
 import { eventFiles, FileActions } from "./FileDownload";
 import { FlowEvents } from "./FlowEvents";
 import { formatAddressWithPort, formatEventDescription } from "./formatters";
@@ -133,10 +134,19 @@ export function EventView() {
   // navigation away from the view) cancel the server-side extraction.
   let pcapAbort: AbortController | undefined;
 
+  // The PCAP button downloads the browser's preferred format; its
+  // drop-down offers the other one.
+  const otherPcapFormat = (): API.PcapFormat =>
+    pcapFormatPreference() === "pcapng" ? "pcap" : "pcapng";
+
   // Download the pcap for the current event, buffered so limits and
   // errors surface as toasts. An explicit source (from the dropdown
-  // menu) bypasses the server's routing.
-  const downloadPcap = async (source?: string) => {
+  // menu) bypasses the server's routing. The format defaults to the
+  // browser's preference.
+  const downloadPcap = async (
+    source?: string,
+    format: API.PcapFormat = pcapFormatPreference(),
+  ) => {
     const ev = event();
     // Do not rely on the button's disabled attribute as the only guard for
     // automatic downloads. Explicit dropdown selections intentionally bypass
@@ -153,6 +163,7 @@ export function EventView() {
         String(ev._id),
         controller.signal,
         source,
+        format,
       );
       if (result.truncated) {
         addNotification("Capture truncated by server size/time limits");
@@ -992,7 +1003,12 @@ export function EventView() {
                       : (pcapAvailability().reason ?? undefined)
                   }
                 >
-                  <Show when={pcapPending()} fallback={"PCAP"}>
+                  <Show
+                    when={pcapPending()}
+                    fallback={
+                      pcapFormatPreference() === "pcapng" ? "PCAPNG" : "PCAP"
+                    }
+                  >
                     <Spinner
                       as="span"
                       animation="border"
@@ -1012,6 +1028,20 @@ export function EventView() {
                   <span class={"visually-hidden"}>PCAP options</span>
                 </Dropdown.Toggle>
                 <Dropdown.Menu>
+                  {/* The format the primary button does not download,
+                      with the same automatic source routing. */}
+                  <Dropdown.Item
+                    disabled={!quickPcapAvailable()}
+                    onClick={() => downloadPcap(undefined, otherPcapFormat())}
+                  >
+                    <Show
+                      when={otherPcapFormat() === "pcapng"}
+                      fallback={"Download as classic pcap"}
+                    >
+                      Download as pcapng (with event details)
+                    </Show>
+                  </Dropdown.Item>
+                  <Dropdown.Divider />
                   {/* Escape hatch: download from a specific source,
                       bypassing the server's routing. */}
                   <For each={pcapSources()}>

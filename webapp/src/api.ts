@@ -572,6 +572,7 @@ export namespace API {
   //     default; buffered POST may only keep or lower it.
   //   - source: explicit local/agent source name. Normally omitted because
   //     event identity or the sole available source resolves it.
+  //   - format: the capture file format; the server defaults to "pcap".
   export interface PcapRequestParams {
     eventId?: string;
     filter?: string;
@@ -581,7 +582,12 @@ export namespace API {
     after?: string;
     maxSize?: string;
     source?: string;
+    format?: PcapFormat;
   }
+
+  // A capture file format: classic pcap, or pcapng with the event and
+  // request details embedded.
+  export type PcapFormat = "pcap" | "pcapng";
 
   // Build the server's snake_case query params from the camelCase
   // request, including only fields that were actually provided. An
@@ -597,6 +603,7 @@ export namespace API {
     if (params.after !== undefined) q.set("after", params.after);
     if (params.maxSize !== undefined) q.set("max_size", params.maxSize);
     if (params.source !== undefined) q.set("source", params.source);
+    if (params.format !== undefined) q.set("format", params.format);
     return q;
   }
 
@@ -958,17 +965,23 @@ export namespace API {
   // the response, so truncation and structured errors (no-match, ...)
   // surface to the caller. Throws PcapError on a structured API error;
   // an abort via `signal` rejects with the original AbortError. An
-  // explicit `source` overrides the server's routing.
+  // explicit `source` overrides the server's routing; `format` selects
+  // the capture file format.
   export async function fetchPcap(
     eventId: string,
     signal?: AbortSignal,
     source?: string,
+    format?: PcapFormat,
   ): Promise<PcapResult> {
     const response = await fetch("api/pcap", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      // JSON.stringify drops an undefined source.
-      body: JSON.stringify({ event_id: eventId, source: source }),
+      // JSON.stringify drops an undefined source or format.
+      body: JSON.stringify({
+        event_id: eventId,
+        source: source,
+        format: format,
+      }),
       signal: signal,
     });
     if (!response.ok) {
@@ -1000,7 +1013,7 @@ export namespace API {
     }
     const filename =
       filenameFromDisposition(response.headers.get("content-disposition")) ??
-      `${eventId}.pcap`;
+      `${eventId}.${format ?? "pcap"}`;
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;

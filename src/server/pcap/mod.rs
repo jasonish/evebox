@@ -3,6 +3,7 @@
 
 //! Packet-capture source routing, limits, and remote task coordination.
 
+pub(crate) mod annotate;
 pub(crate) mod tasks;
 
 use std::path::PathBuf;

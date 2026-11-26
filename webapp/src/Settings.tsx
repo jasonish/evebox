@@ -9,7 +9,11 @@ import {
   setTheme,
   setViewSize,
 } from "./settings";
-import { getClientPreferences, saveClientPreferences } from "./preferences";
+import {
+  getClientPreferences,
+  pcapFormatPreference,
+  saveClientPreferences,
+} from "./preferences";
 
 import * as bootstrap from "bootstrap";
 import { createEffect } from "solid-js";
@@ -139,6 +143,42 @@ export function Settings() {
                     selected={getClientPreferences().timestamp_format === "utc"}
                   >
                     UTC
+                  </option>
+                </select>
+              </div>
+            </div>
+          </div>
+          <div class="col"></div>
+        </div>
+
+        <div class="row mt-2">
+          <div class="col"></div>
+          <div class="col-sm-12 col-md-8 col-lg-6">
+            <div class={"row form-group"}>
+              <label class="col-md-4 col-form-label">
+                PCAP Download Format
+              </label>
+              <div class="col-md-8">
+                <select
+                  class="form-select"
+                  onchange={(e) => {
+                    let prefs = getClientPreferences();
+                    prefs.pcap_format =
+                      e.currentTarget.value === "pcapng" ? "pcapng" : "pcap";
+                    saveClientPreferences(prefs);
+                  }}
+                >
+                  <option
+                    value="pcap"
+                    selected={pcapFormatPreference() === "pcap"}
+                  >
+                    pcap
+                  </option>
+                  <option
+                    value="pcapng"
+                    selected={pcapFormatPreference() === "pcapng"}
+                  >
+                    pcapng (with event details)
                   </option>
                 </select>
               </div>

@@ -1,5 +1,22 @@
 # Change Log
 
+## Unreleased
+
+### Added
+- Packet capture downloads can be saved as pcapng. A pcapng download
+  holds the same packets and also embeds the event it was requested for,
+  the sensor, time window, filter and capture source, and a comment on
+  the packet that raised the event, all readable in Wireshark without a
+  plugin. It also carries a Community ID computed with Wireshark's
+  default seed, so it can be used in a Wireshark filter whatever the
+  sensor logs. Classic pcap remains the default: each browser can make
+  pcapng the default for the event PCAP button under Settings, the
+  button's menu offers the other format, and the custom download page
+  has a Format field. The EveBox Server does the conversion, so agents
+  do not need to be upgraded. The `/api/pcap` endpoints accept
+  `format=pcapng`. `editcap -F pcap` removes the embedded details from a
+  file before it is shared.
+
 ## 0.32.0 - 2026-11-17
 
 ### Added

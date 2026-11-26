@@ -22,6 +22,7 @@ import {
 } from "solid-bootstrap";
 import { API, getEventById } from "./api";
 import { serverConfig } from "./config";
+import { pcapFormatPreference } from "./preferences";
 import { EventSource } from "./types";
 import { addError, addNotification } from "./Notifications";
 import { Top } from "./Top";
@@ -201,6 +202,18 @@ export function automaticPcapSource(
     ok: false,
     reason: "Multiple capture sources are available.",
   };
+}
+
+// What choosing pcapng means for the file, and how to undo it. Shown
+// with the Format field on the custom download page.
+export function PcapngHelp() {
+  return (
+    <>
+      A pcapng file embeds the event, sensor name and filter. Run{" "}
+      <code>editcap -F pcap in.pcapng out.pcap</code> to remove them before
+      sharing a file.
+    </>
+  );
 }
 
 // Map a structured pcap error to a user-facing message. Shared by the
@@ -453,12 +466,15 @@ function PcapFilterFields(props: {
   setDuration: (v: string) => void;
   maxSize: string;
   setMaxSize: (v: string) => void;
+  format: API.PcapFormat;
+  setFormat: (v: API.PcapFormat) => void;
   // When present, offers a "Use this flow" button that fills the
   // filter with an editable BPF approximation of the event's flow.
   event?: EventSource;
 }) {
   const filterId = createUniqueId();
   const startId = createUniqueId();
+  const formatId = createUniqueId();
   return (
     <>
       <Form.Group class={"mb-3"} controlId={filterId}>
@@ -497,6 +513,23 @@ function PcapFilterFields(props: {
         setValue={props.setDuration}
       />
       <MaxSizeField value={props.maxSize} setValue={props.setMaxSize} />
+      <Form.Group class={"mb-3"} controlId={formatId}>
+        <Form.Label>Format</Form.Label>
+        <Form.Select
+          value={props.format}
+          onChange={(e) =>
+            props.setFormat(
+              e.currentTarget.value === "pcapng" ? "pcapng" : "pcap",
+            )
+          }
+        >
+          <option value={"pcap"}>pcap</option>
+          <option value={"pcapng"}>pcapng (with event details)</option>
+        </Form.Select>
+        <Form.Text>
+          <PcapngHelp />
+        </Form.Text>
+      </Form.Group>
     </>
   );
 }
@@ -514,6 +547,11 @@ export function PcapDownload() {
   const [start, setStart] = createSignal(to_datetime_local_input());
   const [duration, setDuration] = createSignal("1m");
   const [maxSize, setMaxSize] = createSignal(defaultMaxSize());
+  // Preselected from the browser's preference; changing it here is for
+  // this download only and does not change the preference.
+  const [format, setFormat] = createSignal<API.PcapFormat>(
+    pcapFormatPreference(),
+  );
   const [sources, setSources] = createSignal<API.PcapSource[]>([]);
   const [sourcesLoaded, setSourcesLoaded] = createSignal(false);
   const [sourcesFailed, setSourcesFailed] = createSignal(false);
@@ -603,6 +641,7 @@ export function PcapDownload() {
     const params: API.PcapRequestParams = {
       start: datetime_local_to_rfc3339(start()),
       duration: duration() || "1m",
+      format: format(),
     };
     const contextEventId = eventId();
     if (eventContext() && contextEventId) {
@@ -705,6 +744,8 @@ export function PcapDownload() {
                     setDuration={setDuration}
                     maxSize={maxSize()}
                     setMaxSize={setMaxSize}
+                    format={format()}
+                    setFormat={setFormat}
                     event={eventContext()}
                   />
                   <PcapDownloadButton

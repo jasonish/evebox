@@ -13,6 +13,7 @@
 mod backend;
 mod fetch;
 mod filter;
+pub(crate) mod pcapng;
 mod request;
 mod spool;
 mod timeframe;
