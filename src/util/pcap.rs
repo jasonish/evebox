@@ -403,46 +403,92 @@ pub(crate) fn packet_from_payload(event: &serde_json::Value) -> Result<Vec<u8>> 
     }
 }
 
+/// Which part of an event a one-packet capture is made from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum EventPacketOrigin {
+    /// The `packet` field: the packet as Suricata logged it.
+    Packet,
+    /// The `payload` field, inside headers built here from the event's
+    /// addresses and ports. Only the payload was captured.
+    Payload,
+}
+
+impl EventPacketOrigin {
+    /// Parse the name the API and the webapp use.
+    pub(crate) fn parse(name: &str) -> Result<Self> {
+        match name {
+            "packet" => Ok(Self::Packet),
+            "payload" => Ok(Self::Payload),
+            _ => bail!("invalid event type"),
+        }
+    }
+}
+
+/// The one packet of a capture made from an event alone.
+pub(crate) struct EventPacket {
+    pub(crate) origin: EventPacketOrigin,
+    pub(crate) linktype: u32,
+    pub(crate) ts: DateTime,
+    pub(crate) data: Vec<u8>,
+}
+
+impl EventPacket {
+    pub(crate) fn from_event(origin: EventPacketOrigin, event: &serde_json::Value) -> Result<Self> {
+        let ts = event
+            .datetime()
+            .ok_or_else(|| anyhow!("bad or missing timestamp field".to_string()));
+        match origin {
+            EventPacketOrigin::Packet => {
+                let linktype = if let Some(linktype) = &event["packet_info"]["linktype"].as_u64() {
+                    *linktype as u32
+                } else {
+                    warn!("No usable link-type in event, will use ethernet");
+                    LinkType::Ethernet as u32
+                };
+                let data = event["packet"]
+                    .as_str()
+                    .map(|s| BASE64_STANDARD.decode(s))
+                    .ok_or_else(|| anyhow!("no packet in event".to_string()))?
+                    .map_err(|err| anyhow!(format!("failed to base64 decode packet: {err}")))?;
+                Ok(Self {
+                    origin,
+                    linktype,
+                    ts: ts?,
+                    data,
+                })
+            }
+            EventPacketOrigin::Payload => {
+                let ts = ts?;
+                Ok(Self {
+                    origin,
+                    linktype: LinkType::Raw as u32,
+                    ts,
+                    data: packet_from_payload(event)?,
+                })
+            }
+        }
+    }
+
+    /// The packet's timestamp as its classic record holds it: seconds
+    /// and the microsecond remainder.
+    pub(crate) fn record_timestamp(&self) -> (u32, u32) {
+        (self.ts.to_seconds() as u32, self.ts.micros_part() as u32)
+    }
+
+    /// A classic pcap file holding the packet.
+    pub(crate) fn to_pcap(&self) -> Vec<u8> {
+        create(self.linktype, self.ts.clone(), &self.data)
+    }
+}
+
 /// Convert an EVE packet to PCAP data
 pub(crate) fn packet_to_pcap(event: &serde_json::Value) -> Result<Vec<u8>> {
-    let linktype = if let Some(linktype) = &event["packet_info"]["linktype"].as_u64() {
-        *linktype as u32
-    } else {
-        warn!("No usable link-type in event, will use ethernet");
-        LinkType::Ethernet as u32
-    };
-
-    let packet = &event["packet"]
-        .as_str()
-        .map(|s| BASE64_STANDARD.decode(s))
-        .ok_or_else(|| anyhow!("no packet in event".to_string()))?
-        .map_err(|err| anyhow!(format!("failed to base64 decode packet: {err}")))?;
-
-    let ts = event
-        .datetime()
-        .ok_or_else(|| anyhow!("bad or missing timestamp field".to_string()))?;
-
-    let pcap_buffer = create(linktype, ts, packet);
-    Ok(pcap_buffer)
+    Ok(EventPacket::from_event(EventPacketOrigin::Packet, event)?.to_pcap())
 }
 
 /// Convert an EVE payload to PCAP data
 pub(crate) fn payload_to_pcap(event: &serde_json::Value) -> Result<Vec<u8>> {
-    let ts = event
-        .datetime()
-        .ok_or_else(|| anyhow!("bad or missing timestamp field".to_string()))?;
-    let packet = packet_from_payload(event)?;
-    let pcap_buffer = create(LinkType::Raw as u32, ts, &packet);
-    Ok(pcap_buffer)
-}
-
-/// Convert an EVE event to PCAP data based on the specified type
-pub(crate) fn eve_to_pcap(event_type: &str, event: &serde_json::Value) -> Result<Vec<u8>> {
-    match event_type {
-        "packet" => packet_to_pcap(event),
-        "payload" => payload_to_pcap(event),
-        _ => bail!("invalid event type"),
-    }
+    Ok(EventPacket::from_event(EventPacketOrigin::Payload, event)?.to_pcap())
 }
 
 #[cfg(test)]

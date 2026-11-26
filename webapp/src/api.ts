@@ -514,25 +514,32 @@ export namespace API {
     return post(`api/event/${event._id}/de-escalate`);
   }
 
+  // Download a one-packet capture made from the event itself: its
+  // logged packet, or its payload inside headers the server builds.
+  // With "pcapng" the file also embeds the event's details; the event
+  // ID is sent for those, as the event's JSON does not hold it.
   export async function eventToPcap(
     event: EventWrapper,
     what: "packet" | "payload",
+    format: PcapFormat = "pcap",
   ) {
     const form = document.createElement("form") as HTMLFormElement;
     form.setAttribute("method", "post");
     form.setAttribute("action", "api/eve2pcap");
 
-    const whatField = document.createElement("input") as HTMLElement;
-    whatField.setAttribute("type", "hidden");
-    whatField.setAttribute("name", "what");
-    whatField.setAttribute("value", what);
-    form.appendChild(whatField);
-
-    const eventField = document.createElement("input") as HTMLElement;
-    eventField.setAttribute("type", "hidden");
-    eventField.setAttribute("name", "event");
-    eventField.setAttribute("value", JSON.stringify(event._source));
-    form.appendChild(eventField);
+    const fields: [string, string][] = [
+      ["what", what],
+      ["event", JSON.stringify(event._source)],
+      ["format", format],
+      ["event_id", String(event._id)],
+    ];
+    for (const [name, value] of fields) {
+      const field = document.createElement("input") as HTMLElement;
+      field.setAttribute("type", "hidden");
+      field.setAttribute("name", name);
+      field.setAttribute("value", value);
+      form.appendChild(field);
+    }
 
     document.body.appendChild(form);
     form.submit();

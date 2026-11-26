@@ -12,7 +12,10 @@
   sensor logs. Classic pcap remains the default: each browser can make
   pcapng the default for the event PCAP button under Settings, the
   button's menu offers the other format, and the custom download page
-  has a Format field. The EveBox Server does the conversion, so agents
+  has a Format field. The PCAP buttons on an event's Payload and Packet
+  cards follow the same setting, and as pcapng a packet built from a
+  payload says that its headers were not captured. The EveBox Server
+  does the conversion, so agents
   do not need to be upgraded. The `/api/pcap` endpoints accept
   `format=pcapng`. `editcap -F pcap` removes the embedded details from a
   file before it is shared.

@@ -431,11 +431,7 @@ pub(crate) mod testutil {
             .collect()
     }
 
-    // The helpers below serve the API tests, which need libpcap
-    // fixtures and so do not build on Windows.
-
     /// The `opt_comment` options of the section header.
-    #[cfg(not(windows))]
     pub(crate) fn section_comments(output: &[u8]) -> Vec<String> {
         let blocks = blocks(output);
         assert_eq!(blocks[0].block_type, BLOCK_SECTION_HEADER);
@@ -447,7 +443,6 @@ pub(crate) mod testutil {
     }
 
     /// The options of the interface description block.
-    #[cfg(not(windows))]
     pub(crate) fn interface_options(output: &[u8]) -> Vec<(u16, Vec<u8>)> {
         let blocks = blocks(output);
         assert_eq!(blocks[1].block_type, BLOCK_INTERFACE_DESCRIPTION);
@@ -456,6 +451,8 @@ pub(crate) mod testutil {
 
     /// The `(microseconds, orig_len, data)` of each record in a classic
     /// little-endian pcap stream, for comparing with converted output.
+    /// For the API tests, which need libpcap fixtures and so do not
+    /// build on Windows.
     #[cfg(not(windows))]
     pub(crate) fn classic_packets(input: &[u8]) -> Vec<(u64, u32, Vec<u8>)> {
         assert_eq!(read_u32(input, 0), CLASSIC_MAGIC);

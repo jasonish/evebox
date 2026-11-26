@@ -3,7 +3,9 @@
 
 //! Builds the metadata a pcapng download carries from the request it
 //! answers: the event, the effective filter, the time window and the
-//! capture source.
+//! capture source. A capture made from one event alone, see
+//! [`build_for_event`], carries the event and where its packet came
+//! from.
 
 use base64::prelude::*;
 use serde_json::Value;
@@ -13,6 +15,7 @@ use crate::pcap::pcapng::{Annotation, MAX_OPTION_LEN, Metadata};
 use crate::pcap::{self, PcapFilter};
 use crate::server::routing::sensor_identity;
 use crate::util::community_id::{Ports, community_id};
+use crate::util::pcap::{EventPacket, EventPacketOrigin};
 
 /// Prefix of the comment holding the event as JSON. This and the packet
 /// fields, see [`packet_comments`], are the machine-readable contract;
@@ -30,6 +33,13 @@ const STRIPPED_FIELDS: &[&str] = &["packet", "payload", "payload_printable", "ev
 /// it, so without a label the first field would look like the parent
 /// of the others. It has no `key: value` shape, so a parser skips it.
 const FIELDS_LABEL: &str = "Event details";
+
+/// Said in the file summary and on the packet when the packet was built
+/// from an event's payload: its headers are EveBox's, not the wire's.
+/// Worded without a `key: value` shape, so a parser of the packet's
+/// comments skips it.
+const PAYLOAD_PACKET_NOTE: &str =
+    "Packet built by EveBox from the event's payload; its headers were not captured";
 
 /// Longest summary value, in bytes.
 const MAX_SUMMARY_VALUE: usize = 1024;
@@ -82,16 +92,92 @@ pub(crate) fn build(request: &Request) -> Metadata {
     }
 }
 
+/// A capture made from one event alone: its logged packet, or its
+/// payload inside headers built by EveBox.
+pub(crate) struct EventCapture<'a> {
+    /// The datastore id of the event, when the client sent it.
+    pub(crate) event_id: Option<&'a str>,
+    pub(crate) event: &'a Value,
+    /// The one packet in the capture.
+    pub(crate) packet: &'a EventPacket,
+    /// When the request was made.
+    pub(crate) extracted: &'a DateTime,
+}
+
+/// Metadata for a capture made from one event alone. Its one packet is
+/// the event's, so it is always the annotated one. Nothing was read
+/// from a capture source: there is no window and no filter, and a
+/// packet built from a payload was never on an interface.
+pub(crate) fn build_for_event(capture: &EventCapture) -> Metadata {
+    let event = capture.event;
+    let event_comment = event_comment(event);
+    let (source, built_note) = match capture.packet.origin {
+        EventPacketOrigin::Packet => ("event packet", None),
+        EventPacketOrigin::Payload => ("event payload", Some(PAYLOAD_PACKET_NOTE)),
+    };
+
+    let mut lines = summary_head(capture.event_id, Some(event), event_comment.is_some());
+    push_line(&mut lines, "source", source);
+    if let Some(note) = built_note {
+        push_line(&mut lines, "note", note);
+    }
+    push_line(&mut lines, "extracted", &capture.extracted.to_rfc3339_utc());
+    let mut section_comments = vec![lines.join("\n")];
+    section_comments.extend(event_comment);
+
+    let if_description = match sensor_identity(event).map(sanitize) {
+        Some(sensor) => format!("sensor {sensor}, source {source}"),
+        None => format!("source {source}"),
+    };
+    let logged = capture.packet.origin == EventPacketOrigin::Packet;
+
+    let mut comments = packet_comments(event, capture.event_id);
+    comments.extend(built_note.map(str::to_string));
+    let (ts_sec, ts_usec) = capture.packet.record_timestamp();
+
+    Metadata {
+        userappl: format!("EveBox {}", crate::version::version()),
+        section_comments,
+        if_name: event["in_iface"].as_str().filter(|_| logged).map(sanitize),
+        if_description: Some(if_description),
+        if_filter: None,
+        annotation: Some(Annotation {
+            ts_sec,
+            ts_usec,
+            packet: Some(capture.packet.data.clone()),
+            comments,
+        }),
+    }
+}
+
 /// The request summary on the section header: one `key: value` per
 /// line, lines left out when unknown. Not a stable format.
 fn summary(request: &Request, event_embedded: bool) -> String {
-    let mut lines = vec!["EveBox packet capture".to_string()];
-    let mut line = |key: &str, value: &str| lines.push(format!("{key}: {}", sanitize(value)));
+    let mut lines = summary_head(request.event_id, request.event, event_embedded);
+    push_line(&mut lines, "window", request.window);
+    push_line(&mut lines, "filter", request.filter_description);
+    push_line(&mut lines, "source", request.source);
+    push_line(&mut lines, "extracted", &request.extracted.to_rfc3339_utc());
+    lines.join("\n")
+}
 
-    if let Some(event_id) = request.event_id {
+fn push_line(lines: &mut Vec<String>, key: &str, value: &str) {
+    lines.push(format!("{key}: {}", sanitize(value)));
+}
+
+/// The title of the summary and its lines about the event.
+fn summary_head(
+    event_id: Option<&str>,
+    event: Option<&Value>,
+    event_embedded: bool,
+) -> Vec<String> {
+    let mut lines = vec!["EveBox packet capture".to_string()];
+    let mut line = |key: &str, value: &str| push_line(&mut lines, key, value);
+
+    if let Some(event_id) = event_id {
         line("event-id", event_id);
     }
-    if let Some(event) = request.event {
+    if let Some(event) = event {
         if let Some(event_type) = event["event_type"].as_str() {
             line("event-type", event_type);
         }
@@ -122,11 +208,7 @@ fn summary(request: &Request, event_embedded: bool) -> String {
             line("event", "omitted (too large)");
         }
     }
-    line("window", request.window);
-    line("filter", request.filter_description);
-    line("source", request.source);
-    line("extracted", &request.extracted.to_rfc3339_utc());
-    lines.join("\n")
+    lines
 }
 
 /// The `evebox.event=` comment: the event as compact JSON without the

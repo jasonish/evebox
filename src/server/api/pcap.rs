@@ -58,7 +58,7 @@ const PCAPNG_BUFFER_SLACK: u64 = 1024 * 1024;
 
 /// The capture file format of a download.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-enum PcapFormat {
+pub(super) enum PcapFormat {
     /// Classic pcap, exactly as the extraction engine produces it.
     #[default]
     Pcap,
@@ -69,7 +69,7 @@ enum PcapFormat {
 
 impl PcapFormat {
     /// Parse the request's `format` field; absent means classic pcap.
-    fn parse(value: Option<&str>) -> Result<Self, String> {
+    pub(super) fn parse(value: Option<&str>) -> Result<Self, String> {
         match value {
             None | Some("pcap") => Ok(Self::Pcap),
             Some("pcapng") => Ok(Self::Pcapng),
@@ -79,14 +79,14 @@ impl PcapFormat {
 
     /// The name used in the API and the audit log; also the filename
     /// extension.
-    fn as_str(self) -> &'static str {
+    pub(super) fn as_str(self) -> &'static str {
         match self {
             Self::Pcap => "pcap",
             Self::Pcapng => "pcapng",
         }
     }
 
-    fn content_type(self) -> HeaderValue {
+    pub(super) fn content_type(self) -> HeaderValue {
         match self {
             Self::Pcap => PCAP_CONTENT_TYPE.clone(),
             Self::Pcapng => PCAPNG_CONTENT_TYPE.clone(),

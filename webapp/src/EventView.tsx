@@ -898,9 +898,12 @@ export function EventView() {
     return serviceLinks;
   }
 
+  // The Payload and Packet card downloads, in the browser's preferred
+  // format. Unlike the PCAP button above they offer no other format,
+  // and their buttons read PCAP whichever format that is.
   function eventToPcap(what: "packet" | "payload") {
     if (event()) {
-      API.eventToPcap(event()!, what);
+      API.eventToPcap(event()!, what, pcapFormatPreference());
     }
   }
 
