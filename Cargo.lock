@@ -814,7 +814,7 @@ dependencies = [
 
 [[package]]
 name = "evebox"
-version = "0.32.0"
+version = "0.33.0-dev"
 dependencies = [
  "anyhow",
  "async-trait",
