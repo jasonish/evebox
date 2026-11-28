@@ -39,6 +39,7 @@ import { Admin } from "./pages/admin/Admin";
 import { AdminLayout } from "./pages/admin/AdminLayout";
 import { AdminFilters } from "./pages/admin/AdminFilters";
 import { AdminElastic } from "./pages/admin/AdminElastic";
+import { AdminSqlite } from "./pages/admin/AdminSqlite";
 import { AdminAgents } from "./pages/admin/AdminAgents";
 
 export function AppRouter() {
@@ -83,6 +84,7 @@ export function AppRouter() {
           <Route path="/" component={Admin} />
           <Route path="filters" component={AdminFilters} />
           <Route path="elastic" component={AdminElastic} />
+          <Route path="sqlite" component={AdminSqlite} />
           <Route path="agents" component={AdminAgents} />
         </Route>
 

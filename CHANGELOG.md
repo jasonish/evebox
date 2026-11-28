@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Added
+- Admin → SQLite shows event database details and can check whether the
+  full-text search index matches the stored events.
 - Packet capture downloads can be saved as pcapng. A pcapng download
   holds the same packets and also embeds the event it was requested for,
   the sensor, time window, filter and capture source, and a comment on

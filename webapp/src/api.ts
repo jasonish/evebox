@@ -1164,6 +1164,32 @@ export namespace API {
     return new Error(message);
   }
 
+  export interface SqliteInfo {
+    data_size: number;
+    page_size: number;
+    freelist_count: number;
+    journal_mode: string;
+    schema_version: number;
+    fts_enabled: boolean;
+  }
+
+  export async function getSqliteInfo(): Promise<SqliteInfo> {
+    const response = await fetch("api/sqlite/info", { cache: "no-store" });
+    if (!response.ok) throw await jsonError(response);
+    return response.json();
+  }
+
+  export interface FtsCheckResult {
+    ok: boolean;
+    error?: string;
+  }
+
+  export async function checkSqliteFts(): Promise<FtsCheckResult> {
+    const response = await fetch("api/sqlite/fts/check", { cache: "no-store" });
+    if (!response.ok) throw await jsonError(response);
+    return response.json();
+  }
+
   export async function getAgentKeys(): Promise<AgentKeyInfo[]> {
     const response = await fetch("api/agents/keys");
     if (!response.ok) {

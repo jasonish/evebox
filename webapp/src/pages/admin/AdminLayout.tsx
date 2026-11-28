@@ -28,6 +28,9 @@ export function AdminLayout(props: { children?: JSX.Element }) {
                   label={distributionName()}
                 />
               </Show>
+              <Show when={serverConfig()?.datastore === "sqlite"}>
+                <AdminNavLink href="/admin/sqlite" label="SQLite" />
+              </Show>
               <AdminNavLink href="/admin/agents" label="Agents" />
               <AdminNavLink href="/admin/filters" label="Filters" />
             </ul>
