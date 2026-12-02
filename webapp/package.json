@@ -7,10 +7,13 @@
     "dev": "vite",
     "build": "vite build",
     "serve": "vite preview",
-    "fmt": "prettier --write ."
+    "fmt": "prettier --write .",
+    "lint": "oxlint src"
   },
   "license": "MIT",
   "devDependencies": {
+    "eslint-plugin-solid": "~0.20.0",
+    "oxlint": "~1.92.0",
     "prettier": "^3.8.3",
     "sass": "^1.99.0",
     "typescript": "^6.0.3",
