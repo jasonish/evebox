@@ -53,7 +53,10 @@ impl SqliteEventRepo {
             .selectjs("src_ip")
             .selectjs("tags")
             .selectjs("http.hostname")
-            .selectjs("host");
+            .selectjs("host")
+            // For the Ethernet address auto-archive menu.
+            .selectjs("ether.src_mac")
+            .selectjs("ether.dest_mac");
         builder.from("events");
         builder.order_by("timestamp", "DESC");
 
@@ -274,6 +277,15 @@ impl SqliteEventRepo {
 
                 if let Some(http_hostname) = http_hostname {
                     source["http"]["hostname"] = http_hostname.into();
+                }
+
+                for field in ["src_mac", "dest_mac"] {
+                    let mac: Option<String> = row
+                        .try_get(format!("ether.{field}").as_str())
+                        .unwrap_or(None);
+                    if let Some(mac) = mac {
+                        source["ether"][field] = mac.into();
+                    }
                 }
 
                 if let serde_json::Value::Null = &source["tags"] {
@@ -616,6 +628,13 @@ fn alert_row_mapper(row: SqliteRow) -> Result<AggAlert> {
         source["http"] = json!({
             "hostname": parsed["http"]["hostname"],
         });
+    }
+
+    // For the Ethernet address auto-archive menu.
+    for field in ["src_mac", "dest_mac"] {
+        if let serde_json::Value::String(mac) = &parsed["ether"][field] {
+            source["ether"][field] = mac.clone().into();
+        }
     }
 
     let alert = AggAlert {

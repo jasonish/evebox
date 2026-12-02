@@ -141,6 +141,9 @@ impl ElasticEventRepo {
                 "quic.sni",
                 "tls.sni",
                 "host",
+                // For the Ethernet address auto-archive menu.
+                "ether.src_mac",
+                "ether.dest_mac",
             ])
         };
 
@@ -234,8 +237,14 @@ impl ElasticEventRepo {
         {
             self.ensure_fields(&elements, &[]).await;
         }
-        let mut query = self.build_inbox_query(options);
         let auto_archive_filters = auto_archive.read().unwrap().filters().to_vec();
+        if auto_archive_filters
+            .iter()
+            .any(|filter| filter.has_ether_mac_condition())
+        {
+            self.ensure_ether_mac_fields().await;
+        }
+        let mut query = self.build_inbox_query(options);
         self.add_auto_archive_aggregation(&mut query, &auto_archive_filters);
         query["timeout"] = "3s".into();
         let start = std::time::Instant::now();
@@ -356,12 +365,14 @@ impl ElasticEventRepo {
                                     // Queueing is based on the datastore aggregation above. This
                                     // representative check only avoids returning an alert that is
                                     // about to be archived while the background update runs.
+                                    // Filters that can match part of a group, such as Ethernet
+                                    // address filters, don't hide it.
                                     let is_archived = source["tags"]
                                         .as_array()
                                         .map(|a| a.iter().any(|t| t == "evebox.archived"))
                                         .unwrap_or(false);
                                     if !is_archived
-                                        && auto_archive.read().unwrap().is_match(&source)
+                                        && auto_archive.read().unwrap().is_group_match(&source)
                                     {
                                         continue;
                                     }
@@ -402,8 +413,9 @@ impl ElasticEventRepo {
 
 #[cfg(test)]
 mod tests {
+    use crate::elastic::fieldcaps::FieldKind;
     use crate::elastic::{Client, ElasticEventRepo};
-    use crate::eventrepo::{AlertGroupSpec, AlertQueryOptions};
+    use crate::eventrepo::{AlertGroupArchive, AlertGroupSpec, AlertQueryOptions};
     use crate::sqlite::configdb::{EventFilter, FilterAction, FilterCondition, FilterOperator};
     use serde_json::json;
 
@@ -541,6 +553,147 @@ mod tests {
         assert!(filters.contains(&json!({
             "term": {"tls.sni.keyword": "gateway.discord.com"}
         })));
+    }
+
+    fn expected_mac_should(mac: &str) -> serde_json::Value {
+        json!({"bool": {"should": [
+            {"term": {"ether.src_mac.keyword": {"value": mac, "case_insensitive": true}}},
+            {"term": {"ether.dest_mac.keyword": {"value": mac, "case_insensitive": true}}},
+        ], "minimum_should_match": 1}})
+    }
+
+    #[test]
+    fn mac_auto_archive_filter_matches_either_endpoint() {
+        let repo = test_repo();
+        let filter = EventFilter::from(&crate::sqlite::configdb::FilterEntry {
+            sensor: Some("fw-east".to_string()),
+            src_ip: None,
+            dest_ip: None,
+            dns_rrname: None,
+            tls_sni: None,
+            mac: Some("02:00:5E:10:00:01".parse().unwrap()),
+            signature_id: 42,
+            comment: None,
+        });
+        let mut query = repo.build_inbox_query(AlertQueryOptions::default());
+        repo.add_auto_archive_aggregation(&mut query, std::slice::from_ref(&filter));
+
+        let filter_query = &query["aggs"][AUTO_ARCHIVE_AGGREGATION]["filters"]["filters"]["0"];
+        let filters = filter_query["bool"]["filter"].as_array().unwrap();
+        assert!(filters.contains(&expected_mac_should("02:00:5e:10:00:01")));
+        assert!(filters.contains(&json!({"term": {"alert.signature_id": 42}})));
+        assert!(filters.contains(&json!({"term": {"host.keyword": "fw-east"}})));
+        // The pseudo-field is never queried as a real field.
+        assert!(!filter_query.to_string().contains("\"ether.mac"));
+    }
+
+    #[test]
+    fn mac_alert_group_archive_reuses_the_mac_predicate_and_sensor() {
+        let repo = test_repo();
+        // As the archive endpoint decodes it; a MAC is archive-only.
+        let request: AlertGroupArchive = serde_json::from_value(json!({
+            "signature_id": 42,
+            "src_ip": "10.0.0.5",
+            "dest_ip": "192.0.2.1",
+            "sensor": "fw-east",
+            "mac": "02:00:5E:10:00:01",
+            "min_timestamp": "2026-08-11T00:00:00Z",
+            "max_timestamp": "2026-08-11T01:00:00Z",
+        }))
+        .unwrap();
+        let query = repo.build_alert_group_archive_query(&request);
+        let filters = query["bool"]["filter"].as_array().unwrap();
+        assert!(filters.contains(&expected_mac_should("02:00:5e:10:00:01")));
+        assert!(filters.contains(&json!({"term": {"host.keyword": "fw-east"}})));
+        assert!(filters.contains(&json!({"term": {"src_ip.keyword": "10.0.0.5"}})));
+
+        // Without a MAC, the whole group as before.
+        let query = repo.build_alert_group_archive_query(&request.group.clone().into());
+        assert!(!query.to_string().contains("mac"));
+        assert!(
+            query["bool"]["must_not"]
+                .as_array()
+                .unwrap()
+                .contains(&json!({"term": {"tags": "evebox.archived"}}))
+        );
+
+        // An invalid address is refused as the request is decoded.
+        let err = serde_json::from_value::<AlertGroupArchive>(json!({
+            "signature_id": 42,
+            "mac": "nope",
+            "min_timestamp": "2026-08-11T00:00:00Z",
+            "max_timestamp": "2026-08-11T01:00:00Z",
+        }))
+        .unwrap_err();
+        assert!(
+            err.to_string().contains("invalid Ethernet address"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn mac_filter_for_ecs_covers_suricata_and_ecs_fields() {
+        let repo = ElasticEventRepo::new(
+            "test".to_string(),
+            "test-*".to_string(),
+            Client::new("http://localhost:9200"),
+            true,
+            false,
+        );
+        let term = |field: &str, value: &str| json!({"term": {field: {"value": value, "case_insensitive": true}}});
+        let colon = "02:00:5e:10:00:01";
+        let hyphen = "02-00-5e-10-00-01";
+
+        // Field types not loaded: the raw names, as mapped by the
+        // Filebeat template.
+        let filter = repo.ether_mac_filter(colon);
+        assert_eq!(
+            filter,
+            json!({"bool": {"should": [
+                term("suricata.eve.ether.src_mac", colon),
+                term("suricata.eve.ether.dest_mac", colon),
+                term("source.mac", colon),
+                term("source.mac", hyphen),
+                term("destination.mac", colon),
+                term("destination.mac", hyphen),
+            ], "minimum_should_match": 1}})
+        );
+
+        // Dynamically mapped as text: the keyword sub-fields, for the raw
+        // ECS names as well as the Suricata ones.
+        let text = |keyword: &str| FieldKind::Text {
+            keyword: Some(keyword.to_string()),
+        };
+        repo.field_caps.set(std::collections::HashMap::from([
+            (
+                "suricata.eve.ether.src_mac".to_string(),
+                text("suricata.eve.ether.src_mac.keyword"),
+            ),
+            ("source.mac".to_string(), text("source.mac.keyword")),
+            ("destination.mac".to_string(), FieldKind::Plain),
+        ]));
+        let should = repo.ether_mac_filter(colon)["bool"]["should"].clone();
+        let should = should.as_array().unwrap();
+        assert!(should.contains(&term("suricata.eve.ether.src_mac.keyword", colon)));
+        assert!(should.contains(&term("source.mac.keyword", colon)));
+        assert!(should.contains(&term("source.mac.keyword", hyphen)));
+        assert!(should.contains(&term("destination.mac", colon)));
+        assert!(!should.contains(&term("source.mac", colon)));
+    }
+
+    #[test]
+    fn mac_filter_for_eve_is_unchanged_by_ecs_names() {
+        let filter = test_repo().ether_mac_filter("02:00:5e:10:00:01");
+        assert_eq!(filter, expected_mac_should("02:00:5e:10:00:01"));
+    }
+
+    #[test]
+    fn inbox_projection_includes_ether_fields() {
+        let query = test_repo().build_inbox_query(AlertQueryOptions::default());
+        let source = &query["aggs"]["signatures"]["aggs"]["sources"]["aggs"]["destinations"]["aggs"]
+            ["newest"]["top_hits"]["_source"];
+        assert!(array_contains(source, &json!("ether.src_mac")));
+        assert!(array_contains(source, &json!("ether.dest_mac")));
     }
 
     #[test]

@@ -37,12 +37,12 @@ use tracing::{info, warn};
 
 use crate::datetime::DateTime;
 use crate::elastic::{self, ClientBuilder, ElasticEventRepo, TAG_ARCHIVED, TAG_AUTO_ARCHIVED};
-use crate::eve::Eve;
 use crate::eve::filters::EveFilterChain;
 use crate::eve::reader::EveReader;
+use crate::eve::{Eve, MacAddress};
 use crate::eventrepo::{
-    AggAlert, AlertGroupSpec, AlertQueryOptions, AlertsResult, EventQueryParams, EventRepo,
-    StatsAggQueryParams,
+    AggAlert, AlertGroupArchive, AlertGroupSpec, AlertQueryOptions, AlertsResult, EventQueryParams,
+    EventRepo, StatsAggQueryParams,
 };
 use crate::importer::EventSink;
 use crate::queryparser;
@@ -553,12 +553,26 @@ async fn run(args: &Args) -> Result<Report> {
             "external_auto_archive",
             "read-only mode (existing data)",
         ));
+        checks.push(Check::skip(
+            "mac_auto_archive",
+            "read-only mode (existing data)",
+        ));
+        checks.push(Check::skip(
+            "mac_auto_archive_ecs",
+            "read-only mode (existing data)",
+        ));
     } else {
         check!(checks, "archive_group_exact_fields", {
             check_elastic_alert_group_exact_fields(&client, &repo, base).await
         });
         check!(checks, "external_auto_archive", {
             check_external_auto_archive(&client, &repo, base).await
+        });
+        check!(checks, "mac_auto_archive", {
+            check_elastic_mac_auto_archive(&client, &repo, base, false).await
+        });
+        check!(checks, "mac_auto_archive_ecs", {
+            check_elastic_mac_auto_archive(&client, &repo, base, true).await
         });
     }
 
@@ -943,6 +957,7 @@ async fn check_external_auto_archive(
         dest_ip: Some(DEST_IP.to_string()),
         dns_rrname: Some(RRNAME.to_string()),
         tls_sni: None,
+        mac: None,
         signature_id: SIGNATURE_ID,
         comment: None,
     };
@@ -1002,6 +1017,282 @@ async fn check_external_auto_archive(
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
+}
+
+/// An EVE alert in the shape Filebeat's Suricata module indexes it: the
+/// sensor in `agent.name`, EVE fields under `suricata.eve`, addresses in
+/// ECS `source`/`destination`, and the Ethernet addresses renamed to
+/// `source.mac`/`destination.mac` with their separators unchanged.
+fn filebeat_ecs_alert(event: &serde_json::Value) -> serde_json::Value {
+    let mut ecs = json!({
+        "@timestamp": event["@timestamp"],
+        "agent": {"name": event["host"], "type": "filebeat"},
+        "event": {"kind": "alert", "module": "suricata"},
+        "source": {"address": event["src_ip"], "ip": event["src_ip"]},
+        "destination": {"address": event["dest_ip"], "ip": event["dest_ip"]},
+        "suricata": {"eve": {"event_type": "alert", "alert": event["alert"]}},
+    });
+    for (field, endpoint) in [("src_mac", "source"), ("dest_mac", "destination")] {
+        if let Some(mac) = event["ether"][field].as_str() {
+            ecs[endpoint]["mac"] = mac.into();
+        }
+    }
+    ecs
+}
+
+/// Issue 389: Ethernet address auto-archive against Elasticsearch or
+/// OpenSearch, for alerts indexed externally (bypassing EveBox's ingest
+/// filters). Two devices share the SID, IP and time window as with DHCP
+/// lease reuse. Checks the constrained, sensor-scoped alert group archive,
+/// then the filter query queued from the alert inbox, which must match the
+/// address at either endpoint and at a new IP, ignore case, leave the other
+/// sensor, other devices, wrong SIDs and alerts without the fields alone,
+/// and not hide a group whose newest alert matches but older ones don't.
+///
+/// With `ecs`, the same alerts are indexed in the shape Filebeat's
+/// Suricata module produces (see `filebeat_ecs_alert`) and queried through
+/// an ECS repository, so the sensor is `agent.name`.
+async fn check_elastic_mac_auto_archive(
+    client: &elastic::Client,
+    repo: &ElasticEventRepo,
+    base: &str,
+    ecs: bool,
+) -> Result<Option<String>> {
+    const SID: i64 = 9_999_995;
+    const WRONG_SID: i64 = 9_999_994;
+    const EAST: &str = "evebox-backend-test-east";
+    const WEST: &str = "evebox-backend-test-west";
+    const LEASE_IP: &str = "10.0.0.5";
+    const SERVER_IP: &str = "192.0.2.1";
+    const NEW_IP: &str = "10.0.0.77";
+    const DEVICE: &str = "02:00:5e:10:00:01";
+    const OTHER_DEVICE: &str = "02:00:5e:10:00:02";
+    const GATEWAY: &str = "02:00:5e:10:00:fe";
+
+    let now = DateTime::now();
+    let index = format!("{base}-mac-auto-archive{}", if ecs { "-ecs" } else { "" });
+    let ecs_repo;
+    let repo = if ecs {
+        ecs_repo = ElasticEventRepo::new(
+            index.clone(),
+            index.clone(),
+            client.clone(),
+            true,
+            repo.is_opensearch(),
+        );
+        &ecs_repo
+    } else {
+        repo
+    };
+    let at = |secs: u64| now.clone() - Duration::from_secs(secs);
+    let alert =
+        |secs: u64, sid: i64, host: &str, src_ip: &str, dest_ip: &str, ether: serde_json::Value| {
+            let ts = at(secs);
+            let mut event = json!({
+                "timestamp": ts.to_eve(),
+                "@timestamp": ts.to_elastic(),
+                "event_type": "alert",
+                "host": host,
+                "src_ip": src_ip,
+                "dest_ip": dest_ip,
+                "alert": {"signature_id": sid, "signature": "EveBox MAC auto-archive test"},
+                "ether": ether,
+            });
+            if event["ether"].is_null() {
+                event.as_object_mut().unwrap().remove("ether");
+            }
+            event
+        };
+    let ether = |src: &str, dest: &str| json!({"src_mac": src, "dest_mac": dest});
+
+    let cases = [
+        (
+            "device-east",
+            alert(
+                7,
+                SID,
+                EAST,
+                LEASE_IP,
+                SERVER_IP,
+                ether(&DEVICE.to_uppercase(), GATEWAY),
+            ),
+        ),
+        (
+            "device-west",
+            alert(6, SID, WEST, LEASE_IP, SERVER_IP, ether(DEVICE, GATEWAY)),
+        ),
+        (
+            "no-ether",
+            alert(5, SID, EAST, LEASE_IP, SERVER_IP, serde_json::Value::Null),
+        ),
+        (
+            "wrong-sid",
+            alert(
+                4,
+                WRONG_SID,
+                EAST,
+                LEASE_IP,
+                SERVER_IP,
+                ether(DEVICE, GATEWAY),
+            ),
+        ),
+        (
+            "other-device",
+            alert(
+                3,
+                SID,
+                EAST,
+                LEASE_IP,
+                SERVER_IP,
+                ether(OTHER_DEVICE, GATEWAY),
+            ),
+        ),
+        (
+            "flipped-other",
+            alert(
+                3,
+                SID,
+                EAST,
+                SERVER_IP,
+                NEW_IP,
+                ether(GATEWAY, OTHER_DEVICE),
+            ),
+        ),
+        (
+            "device-flipped",
+            alert(
+                2,
+                SID,
+                EAST,
+                SERVER_IP,
+                NEW_IP,
+                ether(GATEWAY, &DEVICE.to_uppercase()),
+            ),
+        ),
+    ];
+    let mut ids = std::collections::HashMap::new();
+    for (case, event) in &cases {
+        let id = ulid::Ulid::generate().to_string();
+        let document = if ecs {
+            filebeat_ecs_alert(event)
+        } else {
+            event.clone()
+        };
+        client
+            .put(&format!("{index}/_doc/{id}?refresh=true"))?
+            .json(&document)
+            .send()
+            .await?
+            .error_for_status()?;
+        ids.insert(*case, id);
+    }
+
+    let is_tagged = |event: &serde_json::Value, tag: &str| {
+        event["_source"]["tags"]
+            .as_array()
+            .is_some_and(|tags| tags.iter().any(|t| t == tag))
+    };
+    let get = |case: &'static str| {
+        let id = ids[case].clone();
+        async move {
+            repo.get_event_by_id(id)
+                .await?
+                .ok_or_else(|| anyhow!("MAC test event {case} disappeared"))
+        }
+    };
+
+    // The constrained, sensor-scoped archive of the lease group.
+    let device: MacAddress = DEVICE.parse()?;
+    let updated = repo
+        .archive_by_alert_group(AlertGroupArchive {
+            group: AlertGroupSpec {
+                signature_id: SID as u64,
+                src_ip: Some(LEASE_IP.to_string()),
+                dest_ip: Some(SERVER_IP.to_string()),
+                sensor: Some(EAST.to_string()),
+                dns_rrname: None,
+                tls_sni: None,
+                min_timestamp: at(10).to_rfc3339_utc(),
+                max_timestamp: now.to_rfc3339_utc(),
+            },
+            mac: Some(device.clone()),
+        })
+        .await?;
+    if updated != 1 {
+        bail!("MAC-constrained alert-group archive updated {updated} events instead of 1");
+    }
+    for (case, expected) in [
+        ("device-east", true),
+        ("device-west", false),
+        ("no-ether", false),
+        ("wrong-sid", false),
+        ("other-device", false),
+        ("flipped-other", false),
+        ("device-flipped", false),
+    ] {
+        let archived = is_tagged(&get(case).await?, TAG_ARCHIVED);
+        if archived != expected {
+            bail!("after group archive, {case} archived={archived}, expected={expected}");
+        }
+    }
+
+    // The filter as stored by the API, applied to externally indexed
+    // alerts from the inbox query.
+    let mut auto_archive = AutoArchive::default();
+    auto_archive.add(&EventFilter::from(&FilterEntry {
+        sensor: Some(EAST.to_string()),
+        src_ip: None,
+        dest_ip: None,
+        dns_rrname: None,
+        tls_sni: None,
+        mac: Some(device),
+        signature_id: SID,
+        comment: None,
+    }));
+    let mut repo = repo.clone();
+    repo.start_archive_processor();
+    let result = repo
+        .alerts(
+            AlertQueryOptions {
+                query_string: Some(format!("@sid:{SID}")),
+                ..Default::default()
+            },
+            Arc::new(RwLock::new(auto_archive)),
+        )
+        .await?;
+    // The newest alert of this group matches the filter, an older one
+    // doesn't, so the group must not be hidden.
+    if find_group(&result, SID as u64, SERVER_IP, NEW_IP).is_none() {
+        bail!("inbox hid a mixed group whose newest alert matches a MAC filter");
+    }
+    if find_group(&result, SID as u64, LEASE_IP, SERVER_IP).is_none() {
+        bail!("inbox hid the partially archived lease group");
+    }
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let flipped = get("device-flipped").await?;
+        if is_tagged(&flipped, TAG_AUTO_ARCHIVED) {
+            break;
+        }
+        if Instant::now() >= deadline {
+            bail!("MAC filter did not auto-archive the device at the destination endpoint");
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    for case in [
+        "device-west",
+        "no-ether",
+        "wrong-sid",
+        "other-device",
+        "flipped-other",
+    ] {
+        if is_tagged(&get(case).await?, TAG_ARCHIVED) {
+            bail!("MAC filter query archived {case}");
+        }
+    }
+
+    Ok(Some("group=1 filter-query=1".to_string()))
 }
 
 async fn check_elastic_alert_group_exact_fields(
@@ -1393,7 +1684,9 @@ async fn check_sqlite_state_filter(
         signature_id: sig,
         src_ip: group.source["src_ip"].as_str().map(String::from),
         dest_ip: group.source["dest_ip"].as_str().map(String::from),
-        sensor: group.source["host"].as_str().map(String::from),
+        // The inbox group spans sensors, and the whole group is archived
+        // below, so don't scope to the representative's sensor.
+        sensor: None,
         dns_rrname: None,
         tls_sni: None,
         min_timestamp: group.metadata.min_timestamp.to_rfc3339_utc(),

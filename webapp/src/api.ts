@@ -94,6 +94,9 @@ export interface ConfigResponse {
   // For Elasticsearch datastores, the concrete distribution: "elasticsearch"
   // or "opensearch". Null/undefined for other datastores.
   distribution?: string | null;
+  // Whether the Elasticsearch indices are ECS, where the sensor is
+  // agent.name instead of host.
+  ecs?: boolean;
   // Server-side pcap defaults, so the download UI can pre-fill its max
   // size. Null on platforms where pcap is compiled out (Windows).
   // Non-null when extracted files (Suricata file-store) can be
@@ -224,6 +227,10 @@ export async function archiveAggregateAlert(
   filter?: {
     dns_rrname?: string;
     tls_sni?: string;
+    // Only alerts with this Ethernet address at either endpoint.
+    mac?: string;
+    // Only alerts from this sensor.
+    sensor?: string;
   },
 ) {
   const params = {
@@ -232,6 +239,8 @@ export async function archiveAggregateAlert(
     dest_ip: alert._source.dest_ip,
     dns_rrname: filter?.dns_rrname,
     tls_sni: filter?.tls_sni,
+    mac: filter?.mac,
+    sensor: filter?.sensor,
     min_timestamp: alert._metadata?.min_timestamp,
     max_timestamp: alert._metadata?.max_timestamp,
   };
@@ -1092,6 +1101,9 @@ export namespace API {
     dest_ip?: string;
     dns_rrname?: string;
     tls_sni?: string;
+    // An Ethernet address matched in either ether.src_mac or
+    // ether.dest_mac.
+    mac?: string;
     signature_id: number;
     comment?: string;
   }

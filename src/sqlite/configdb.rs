@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use crate::datetime::DateTime;
+use crate::eve::MacAddress;
 use crate::sqlite::has_table;
 
 #[derive(thiserror::Error, Debug)]
@@ -72,7 +73,28 @@ pub(crate) struct EventFilter {
     pub conditions: Vec<FilterCondition>,
 }
 
+impl EventFilter {
+    /// Whether the filter has an Ethernet address condition. Such a
+    /// filter can match only some alerts of an inbox group, as the group
+    /// key doesn't include the Ethernet addresses.
+    pub(crate) fn has_ether_mac_condition(&self) -> bool {
+        self.conditions
+            .iter()
+            .any(|condition| condition.field == ETHER_MAC_FIELD)
+    }
+}
+
+/// Condition field matching an Ethernet address in either
+/// `ether.src_mac` or `ether.dest_mac`, compared case-insensitively.
+/// Stored as one condition so the rule follows the device whichever
+/// endpoint it is.
+pub(crate) const ETHER_MAC_FIELD: &str = "ether.mac";
+
+/// The EVE fields an `ETHER_MAC_FIELD` condition matches.
+pub(crate) const ETHER_MAC_FIELDS: [&str; 2] = ["ether.src_mac", "ether.dest_mac"];
+
 #[derive(Debug, Clone, Deserialize, Serialize, Eq, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct FilterEntry {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sensor: Option<String>,
@@ -84,6 +106,10 @@ pub(crate) struct FilterEntry {
     pub dns_rrname: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tls_sni: Option<String>,
+    /// An Ethernet address to match in either `ether.src_mac` or
+    /// `ether.dest_mac`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mac: Option<MacAddress>,
     pub signature_id: i64,
 
     // Only here for ease of the API, should be removed as it has its
@@ -109,6 +135,10 @@ impl From<&FilterEntry> for EventFilter {
         push_string("dest_ip", &entry.dest_ip);
         push_string("dns.queries.rrname", &entry.dns_rrname);
         push_string("tls.sni", &entry.tls_sni);
+        push_string(
+            ETHER_MAC_FIELD,
+            &entry.mac.as_ref().map(MacAddress::to_string),
+        );
         conditions.push(FilterCondition {
             field: "alert.signature_id".to_string(),
             op: FilterOperator::Eq,
@@ -599,6 +629,61 @@ mod tests {
         }))
         .unwrap();
         assert_eq!(dns.conditions.len(), 2);
+    }
+
+    #[test]
+    fn mac_entry_stores_one_condition_for_either_endpoint() {
+        let entry: FilterEntry = serde_json::from_value(json!({
+            "signature_id": 2013504,
+            "mac": "00:1A:2B:3C:4D:5E",
+            "sensor": "fw-east",
+        }))
+        .unwrap();
+        let filter = EventFilter::from(&entry);
+        assert_eq!(
+            serde_json::to_value(&filter).unwrap(),
+            json!({
+                "action": "archive",
+                "conditions": [
+                    {"field": "host", "op": "eq", "value": "fw-east"},
+                    {"field": "ether.mac", "op": "eq", "value": "00:1a:2b:3c:4d:5e"},
+                    {"field": "alert.signature_id", "op": "eq", "value": 2013504},
+                ],
+            })
+        );
+        assert!(filter.has_ether_mac_condition());
+
+        // Existing filter shapes are unchanged by the new field.
+        let entry: FilterEntry = serde_json::from_value(json!({
+            "signature_id": 1,
+            "src_ip": "10.0.0.1",
+            "comment": "x",
+        }))
+        .unwrap();
+        let filter = EventFilter::from(&entry);
+        assert!(!filter.has_ether_mac_condition());
+        assert_eq!(filter.conditions.len(), 2);
+
+        // Unknown keys are refused rather than silently dropped, which
+        // would otherwise leave a SID-only rule.
+        assert!(
+            serde_json::from_value::<FilterEntry>(json!({
+                "signature_id": 1,
+                "src_mac": "00:1a:2b:3c:4d:5e",
+            }))
+            .is_err()
+        );
+
+        // The address is validated as the entry is decoded.
+        let err = serde_json::from_value::<FilterEntry>(json!({
+            "signature_id": 1,
+            "mac": "00-1a-2b-3c-4d-5e",
+        }))
+        .unwrap_err();
+        assert!(
+            err.to_string().contains("invalid Ethernet address"),
+            "{err}"
+        );
     }
 
     #[tokio::test]

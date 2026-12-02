@@ -7,7 +7,7 @@ use crate::sqlite::prelude::*;
 use crate::datetime::DateTime;
 use crate::elastic::HistoryEntryBuilder;
 use crate::eve::eve::ensure_has_history;
-use crate::eventrepo::AlertGroupSpec;
+use crate::eventrepo::{AlertGroupArchive, AlertGroupSpec};
 use crate::server::session::Session;
 use crate::sqlite::log_query_plan;
 use crate::{LOG_QUERIES, LOG_QUERY_PLAN};
@@ -166,8 +166,15 @@ impl SqliteEventRepo {
 
     // TODO: Unsure if the current query string needs to be considered. The Go code didn't
     //          consider it.
-    pub async fn archive_by_alert_group(&self, alert_group: AlertGroupSpec) -> Result<u64> {
-        debug!("Archiving alert group: {:?}", alert_group);
+    pub async fn archive_by_alert_group(
+        &self,
+        request: impl Into<AlertGroupArchive>,
+    ) -> Result<u64> {
+        let AlertGroupArchive {
+            group: alert_group,
+            mac,
+        } = request.into();
+        debug!("Archiving alert group: {:?}, mac: {:?}", alert_group, mac);
 
         let action = HistoryEntryBuilder::new_archived().build();
         let sql = "
@@ -199,6 +206,27 @@ impl SqliteEventRepo {
         if let Some(sni) = alert_group.tls_sni {
             filters.push("json_extract(events.source, '$.tls.sni') = ?".to_string());
             args.push(sni)?;
+        }
+
+        if let Some(mac) = mac {
+            // Same predicate as the ingest auto-archive filter: the
+            // address at either endpoint, ignoring case in the event.
+            filters.push(
+                "(lower(json_extract(events.source, '$.ether.src_mac')) = ? \
+                 OR lower(json_extract(events.source, '$.ether.dest_mac')) = ?)"
+                    .to_string(),
+            );
+            args.push(mac.to_string())?;
+            args.push(mac.to_string())?;
+        }
+
+        if let Some(sensor) = alert_group.sensor {
+            if sensor == "(no-name)" {
+                filters.push("json_extract(events.source, '$.host') IS NULL".to_string());
+            } else {
+                filters.push("json_extract(events.source, '$.host') = ?".to_string());
+                args.push(sensor)?;
+            }
         }
 
         let src_ip = alert_group.src_ip.unwrap_or_default();

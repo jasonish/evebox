@@ -14,6 +14,10 @@ use crate::sqlite::configdb::{AgentKey, EventFilter, FilterEntry, FilterRow};
 ///
 /// For now just use the FilterEntry from configdb as the form
 /// type. But that may need to change as we extend this.
+///
+/// Unknown form keys are refused, so a misspelled or unsupported
+/// condition can't silently leave a broader, SID-only rule, and `mac` is
+/// validated as the form is decoded.
 pub(super) async fn add_filter(
     _session: SessionExtractor,
     Extension(context): Extension<Arc<ServerContext>>,
@@ -390,6 +394,436 @@ mod tests {
             .await
             .unwrap();
         assert!(rows.is_empty());
+
+        server.abort();
+    }
+
+    const MAC_SID: u64 = 2013504;
+    const DEVICE: &str = "02:00:5e:10:00:01";
+    const OTHER_DEVICE: &str = "02:00:5e:10:00:02";
+    const GATEWAY: &str = "02:00:5e:10:00:fe";
+    const LEASE_IP: &str = "10.0.0.5";
+    const SERVER_IP: &str = "192.0.2.1";
+
+    fn post_form(
+        client: &reqwest::Client,
+        url: &str,
+        params: &[(&str, &str)],
+    ) -> reqwest::RequestBuilder {
+        let encode = |value: &str| {
+            value
+                .bytes()
+                .map(|b| {
+                    if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
+                        (b as char).to_string()
+                    } else {
+                        format!("%{b:02X}")
+                    }
+                })
+                .collect::<String>()
+        };
+        let body = params
+            .iter()
+            .map(|(k, v)| format!("{}={}", encode(k), encode(v)))
+            .collect::<Vec<_>>()
+            .join("&");
+        client
+            .post(url)
+            .header("Content-Type", "application/x-www-form-urlencoded")
+            .body(body)
+    }
+
+    fn sqlite_repo(context: &ServerContext) -> &SqliteEventRepo {
+        match &context.datastore {
+            EventRepo::SQLite(repo) => repo,
+            EventRepo::Elastic(_) => unreachable!(),
+        }
+    }
+
+    async fn archived_by_case(repo: &SqliteEventRepo, case: &str) -> bool {
+        let archived: i64 = sqlx::query_scalar(
+            "SELECT archived FROM events WHERE json_extract(source, '$.test_case') = ?",
+        )
+        .bind(case)
+        .fetch_one(repo.get_pool())
+        .await
+        .unwrap();
+        archived != 0
+    }
+
+    /// The inbox group for the shared lease, from either SQLite inbox
+    /// implementation, if visible.
+    async fn lease_group(
+        repo: &SqliteEventRepo,
+        timeout: Option<u64>,
+    ) -> Option<crate::eventrepo::AggAlert> {
+        repo.alerts(crate::eventrepo::AlertQueryOptions {
+            tags: vec!["-evebox.archived".to_string()],
+            timeout,
+            ..Default::default()
+        })
+        .await
+        .unwrap()
+        .events
+        .into_iter()
+        .find(|alert| {
+            alert.source["alert"]["signature_id"].as_u64() == Some(MAC_SID)
+                && alert.source["src_ip"] == LEASE_IP
+                && alert.source["dest_ip"] == SERVER_IP
+        })
+    }
+
+    /// Issue 389: auto-archive a device by Ethernet address when its IP
+    /// changes. Two devices share the SID, IP and time window, as with
+    /// DHCP lease reuse; only the selected device's alerts are archived,
+    /// a sensor-scoped request leaves the other sensor alone, and the
+    /// partially archived group stays in both SQLite inbox paths.
+    #[tokio::test]
+    async fn mac_auto_archive_filter_and_scoped_group_archive() {
+        let (address, server, _dir, context) = serve_test_server().await;
+        let client = reqwest::Client::new();
+        let add_url = format!("http://{address}/api/admin/filter/add");
+        let archive_url = format!("http://{address}/api/alert-group/archive");
+        let repo = sqlite_repo(&context);
+
+        let now = crate::datetime::DateTime::now();
+        let at = |secs: u64| (now.clone() - std::time::Duration::from_secs(secs)).to_eve();
+        let alert = |case: &str,
+                     secs: u64,
+                     sid: u64,
+                     host: &str,
+                     src_ip: &str,
+                     dest_ip: &str,
+                     ether: Value| {
+            let mut event = json!({
+                "timestamp": at(secs),
+                "event_type": "alert",
+                "host": host,
+                "src_ip": src_ip,
+                "dest_ip": dest_ip,
+                "app_proto": "http",
+                "alert": {
+                    "signature_id": sid,
+                    "signature": "Issue 389 MAC auto-archive test",
+                    "severity": 2,
+                    "action": "allowed",
+                },
+                "ether": ether,
+                "test_case": case,
+            });
+            if event["ether"].is_null() {
+                event.as_object_mut().unwrap().remove("ether");
+            }
+            event
+        };
+        let ether = |src: &str, dest: &str| json!({"src_mac": src, "dest_mac": dest});
+        let events = [
+            // The selected device on the leased IP, on the selected sensor.
+            alert(
+                "device-east",
+                6,
+                MAC_SID,
+                "fw-east",
+                LEASE_IP,
+                SERVER_IP,
+                ether(&DEVICE.to_uppercase(), GATEWAY),
+            ),
+            // The same device seen by another sensor.
+            alert(
+                "device-west",
+                5,
+                MAC_SID,
+                "fw-west",
+                LEASE_IP,
+                SERVER_IP,
+                ether(DEVICE, GATEWAY),
+            ),
+            // No Ethernet fields.
+            alert(
+                "no-ether",
+                4,
+                MAC_SID,
+                "fw-east",
+                LEASE_IP,
+                SERVER_IP,
+                Value::Null,
+            ),
+            // Wrong SID.
+            alert(
+                "wrong-sid",
+                3,
+                1,
+                "fw-east",
+                LEASE_IP,
+                SERVER_IP,
+                ether(DEVICE, GATEWAY),
+            ),
+            // The address in an unrelated field only.
+            {
+                let mut event = alert(
+                    "unrelated-field",
+                    2,
+                    MAC_SID,
+                    "fw-east",
+                    LEASE_IP,
+                    SERVER_IP,
+                    ether(OTHER_DEVICE, GATEWAY),
+                );
+                event["dhcp"] = json!({"client_mac": DEVICE});
+                event
+            },
+            // Another device now holding the lease: the newest of the
+            // group, and not matching.
+            alert(
+                "other-device",
+                1,
+                MAC_SID,
+                "fw-east",
+                LEASE_IP,
+                SERVER_IP,
+                ether(OTHER_DEVICE, GATEWAY),
+            ),
+            // The selected device as the destination at a new IP: a
+            // different inbox group.
+            alert(
+                "device-flipped",
+                1,
+                MAC_SID,
+                "fw-east",
+                SERVER_IP,
+                "10.0.0.77",
+                ether(GATEWAY, DEVICE),
+            ),
+        ];
+        let mut sink = repo.get_importer();
+        for event in events.iter().cloned() {
+            sink.submit(event).await.unwrap();
+        }
+        sink.commit().await.unwrap();
+
+        // Both inbox implementations carry the Ethernet fields of the
+        // group's newest alert.
+        for timeout in [Some(3), None] {
+            let group = lease_group(repo, timeout).await.unwrap();
+            assert_eq!(group.metadata.count, 5, "timeout={timeout:?}");
+            assert_eq!(group.source["ether"]["src_mac"], OTHER_DEVICE);
+            assert_eq!(group.source["ether"]["dest_mac"], GATEWAY);
+        }
+
+        // Invalid input is refused without storing anything.
+        for params in [
+            vec![("signature_id", "2013504"), ("mac", "not-a-mac")],
+            vec![("signature_id", "2013504"), ("mac", "")],
+            vec![("signature_id", "2013504"), ("mac", "02:00:5e:10:00")],
+            vec![("signature_id", "2013504"), ("mac", "02-00-5e-10-00-01")],
+            vec![("mac", DEVICE)],
+            vec![("signature_id", "x"), ("mac", DEVICE)],
+            // Unknown keys would otherwise silently leave a SID-only rule.
+            vec![("signature_id", "2013504"), ("src_mac", DEVICE)],
+            vec![("signature_id", "2013504"), ("ether.src_mac", DEVICE)],
+        ] {
+            let response = post_form(&client, &add_url, &params).send().await.unwrap();
+            assert!(
+                response.status().is_client_error(),
+                "expected a client error for {params:?}, got {}",
+                response.status()
+            );
+        }
+        assert!(context.configdb.get_filters().await.unwrap().is_empty());
+        assert!(context.auto_archive.read().unwrap().filters().is_empty());
+
+        // The client is told what was wrong with the address.
+        let body = post_form(
+            &client,
+            &add_url,
+            &[("signature_id", "2013504"), ("mac", "not-a-mac")],
+        )
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+        assert!(body.contains("invalid Ethernet address"), "{body}");
+
+        // Existing callers keep working.
+        let response = post_form(
+            &client,
+            &add_url,
+            &[
+                ("signature_id", "1"),
+                ("src_ip", "10.9.9.9"),
+                ("dest_ip", "10.9.9.10"),
+                ("comment", "legacy"),
+            ],
+        )
+        .send()
+        .await
+        .unwrap();
+        assert_eq!(response.status(), 200);
+
+        // The sensor-scoped MAC filter; no IP or time bounds are stored.
+        let response = post_form(
+            &client,
+            &add_url,
+            &[
+                ("signature_id", "2013504"),
+                ("mac", DEVICE.to_uppercase().as_str()),
+                ("sensor", "fw-east"),
+                ("comment", "msg: test"),
+            ],
+        )
+        .send()
+        .await
+        .unwrap();
+        assert_eq!(response.status(), 200);
+        let rows = context.configdb.get_filters().await.unwrap();
+        assert_eq!(rows.len(), 2);
+        let mac_row = rows
+            .iter()
+            .find(|row| row.filter.has_ether_mac_condition())
+            .unwrap();
+        assert_eq!(
+            serde_json::to_value(&mac_row.filter.0).unwrap(),
+            json!({
+                "action": "archive",
+                "conditions": [
+                    {"field": "host", "op": "eq", "value": "fw-east"},
+                    {"field": "ether.mac", "op": "eq", "value": DEVICE},
+                    {"field": "alert.signature_id", "op": "eq", "value": MAC_SID},
+                ],
+            })
+        );
+
+        // The live ingest filter applies the same predicate.
+        {
+            let auto_archive = context.auto_archive.read().unwrap();
+            for (case, expected) in [
+                ("device-east", true),
+                ("device-west", false),
+                ("no-ether", false),
+                ("wrong-sid", false),
+                ("unrelated-field", false),
+                ("other-device", false),
+                ("device-flipped", true),
+            ] {
+                let event = events.iter().find(|e| e["test_case"] == case).unwrap();
+                assert_eq!(auto_archive.is_match(event), expected, "{case}");
+            }
+        }
+
+        // The immediate, constrained archive of the selected group.
+        let min_timestamp = (now.clone() - std::time::Duration::from_secs(10)).to_rfc3339_utc();
+        let max_timestamp = now.to_rfc3339_utc();
+        let group_spec = |mac: &str, sensor: Option<&str>| {
+            json!({
+                "signature_id": MAC_SID,
+                "src_ip": LEASE_IP,
+                "dest_ip": SERVER_IP,
+                "sensor": sensor,
+                "mac": mac,
+                "min_timestamp": min_timestamp,
+                "max_timestamp": max_timestamp,
+            })
+        };
+
+        for bad in ["nope", "02:00:5e:10:00:01:02", ""] {
+            let response = client
+                .post(&archive_url)
+                .json(&group_spec(bad, None))
+                .send()
+                .await
+                .unwrap();
+            assert!(response.status().is_client_error(), "{bad:?}");
+            let body = response.text().await.unwrap();
+            assert!(body.contains("invalid Ethernet address"), "{bad:?}: {body}");
+        }
+
+        let response: Value = client
+            .post(&archive_url)
+            .json(&group_spec(&DEVICE.to_uppercase(), Some("fw-east")))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(response["updated"], 1);
+        for (case, expected) in [
+            ("device-east", true),
+            ("device-west", false),
+            ("no-ether", false),
+            ("wrong-sid", false),
+            ("unrelated-field", false),
+            ("other-device", false),
+            ("device-flipped", false),
+        ] {
+            assert_eq!(archived_by_case(repo, case).await, expected, "{case}");
+        }
+
+        // The mixed group, whose newest alert doesn't match, stays in
+        // both inbox implementations with the remaining alerts.
+        for timeout in [Some(3), None] {
+            let group = lease_group(repo, timeout).await.unwrap();
+            assert_eq!(group.metadata.count, 4, "timeout={timeout:?}");
+        }
+
+        // Without a sensor the other sensor's alert is archived too, and
+        // other devices still remain.
+        let response: Value = client
+            .post(&archive_url)
+            .json(&group_spec(DEVICE, None))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(response["updated"], 1);
+        assert!(archived_by_case(repo, "device-west").await);
+        assert!(!archived_by_case(repo, "other-device").await);
+        for timeout in [Some(3), None] {
+            let group = lease_group(repo, timeout).await.unwrap();
+            assert_eq!(group.metadata.count, 3, "timeout={timeout:?}");
+        }
+
+        // A group archive without a MAC is unchanged: the whole group.
+        let mut whole = group_spec(DEVICE, None);
+        whole.as_object_mut().unwrap().remove("mac");
+        let response: Value = client
+            .post(&archive_url)
+            .json(&whole)
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(response["updated"], 3);
+        for timeout in [Some(3), None] {
+            assert!(lease_group(repo, timeout).await.is_none());
+        }
+
+        // A MAC is archive-only: escalation ignores the key, as before,
+        // and stars the whole group.
+        let response = client
+            .post(format!("http://{address}/api/alert-group/star"))
+            .json(&group_spec(DEVICE, None))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 200);
+        let escalated: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM events WHERE escalated = 1 \
+             AND json_extract(source, '$.alert.signature_id') = ? \
+             AND json_extract(source, '$.src_ip') = ?",
+        )
+        .bind(MAC_SID as i64)
+        .bind(LEASE_IP)
+        .fetch_one(repo.get_pool())
+        .await
+        .unwrap();
+        assert_eq!(escalated, 5);
 
         server.abort();
     }

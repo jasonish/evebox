@@ -8,6 +8,7 @@ import { formatAddress } from "./formatters";
 import { BiDashCircle, BiFilter, BiPlusCircle } from "./icons";
 import { PREFS } from "./preferences";
 import { API } from "./api";
+import { serverConfig } from "./config";
 
 export { CountValueDataTable } from "./components/CountValueDataTable";
 
@@ -289,21 +290,60 @@ export function AddressCell(props: {
   }
 }
 
+/// The distinct Ethernet addresses of an event's ether.src_mac and
+/// ether.dest_mac, lowercased, that are six colon separated hex octets,
+/// as the server validates them.
+export function usableEtherMacs(source: any): string[] {
+  const macs: string[] = [];
+  for (const value of [source?.ether?.src_mac, source?.ether?.dest_mac]) {
+    if (typeof value !== "string") {
+      continue;
+    }
+    const mac = value.trim().toLowerCase();
+    if (/^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/.test(mac) && !macs.includes(mac)) {
+      macs.push(mac);
+    }
+  }
+  return macs;
+}
+
+/// The sensor name as indexed, which sensor-scoped filters and archives
+/// match: `host` for EVE, and `agent.name` for ECS, where `host` is an
+/// object or a different name from `event.original`.
+function indexedSensor(source: any): string | undefined {
+  const sensor = serverConfig()?.ecs ? source?.agent?.name : source?.host;
+  return typeof sensor === "string" && sensor.length > 0 ? sensor : undefined;
+}
+
+/// Auto-archive menu entries for the event, rebuilt when the event
+/// changes, as the event detail view is reused across events. The
+/// callback gets the event the chosen entry was built from.
 export function AutoArchiveMenuElements(props: {
   event: any;
-  callback: (params: API.AddAutoArchiveRequest) => void;
+  callback: (params: API.AddAutoArchiveRequest, event: any) => void;
 }) {
-  const source = props.event?._source;
+  const entries = createMemo(() =>
+    autoArchiveMenuEntries(props.event, props.callback),
+  );
+  return <>{entries()}</>;
+}
+
+function autoArchiveMenuEntries(
+  event: any,
+  callback: (params: API.AddAutoArchiveRequest, event: any) => void,
+) {
+  const source = event?._source;
   const signature_id = source?.alert?.signature_id!;
   const src_ip = source?.src_ip!;
   const dest_ip = source?.dest_ip!;
   const sensor = source?.host!;
+  const macSensor = indexedSensor(source);
   const comment = `msg: ${source?.alert?.signature}`;
 
   const autoArchive = (e: any, params: API.AddAutoArchiveRequest) => {
     e.preventDefault();
     params.comment = comment;
-    props.callback(params);
+    callback(params, event);
   };
 
   let entries = [];
@@ -394,6 +434,42 @@ export function AutoArchiveMenuElements(props: {
         </li>
       </>,
     );
+  }
+
+  // One entry per distinct usable Ethernet address, matched later at
+  // either endpoint so the rule follows the device when its IP changes.
+  for (const mac of usableEtherMacs(source)) {
+    entries.push(
+      <>
+        <li>
+          <a
+            class="dropdown-item"
+            href=""
+            onclick={(e) => autoArchive(e, { signature_id, mac })}
+          >
+            Auto-archive SID {signature_id} for Ethernet address {mac}
+          </a>
+        </li>
+      </>,
+    );
+    if (macSensor) {
+      entries.push(
+        <>
+          <li>
+            <a
+              class="dropdown-item"
+              href=""
+              onclick={(e) =>
+                autoArchive(e, { signature_id, mac, sensor: macSensor })
+              }
+            >
+              Auto-archive SID {signature_id} for Ethernet address {mac} from
+              sensor {macSensor}
+            </a>
+          </li>
+        </>,
+      );
+    }
   }
 
   const tls_sni = source?.tls?.sni;

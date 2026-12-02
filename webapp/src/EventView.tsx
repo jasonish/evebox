@@ -732,12 +732,21 @@ export function EventView() {
   }
 
   function archiveAlert() {
-    if (event()?._metadata) {
-      const alert = event() as AggregateAlert;
+    const ev = event();
+    if (ev) {
+      archiveAlertEvent(ev);
+    } else {
+      goBack();
+    }
+  }
+
+  function archiveAlertEvent(ev: EventWrapper) {
+    if (ev._metadata) {
+      const alert = ev as AggregateAlert;
       archiveAggregateAlert(alert).then(() => {});
       eventSetArchived(alert);
-    } else if (event()) {
-      archiveEvent(event()!);
+    } else {
+      archiveEvent(ev);
     }
 
     goBack();
@@ -916,33 +925,45 @@ export function EventView() {
     return event()?._source?.event_type == "alert" && !autoArchived;
   });
 
-  const autoArchiveWithParams = (params: API.AddAutoArchiveRequest) => {
-    const selectedEvent = event();
+  // The rule and the archive both apply to the event the menu entry was
+  // built from, not whatever the reused view shows by the time it runs.
+  const autoArchiveWithParams = (
+    params: API.AddAutoArchiveRequest,
+    selectedEvent: EventWrapper,
+  ) => {
     const request = API.addAutoArchive(params);
 
-    if ((params.dns_rrname || params.tls_sni) && selectedEvent?._metadata) {
-      request
-        .then((response) => {
-          if (!response.ok) {
-            throw new Error(
-              `Failed to add auto-archive filter: ${response.status}`,
-            );
-          }
-          return archiveAggregateAlert(selectedEvent, params);
-        })
-        .then(() => {
-          eventStore.events = [];
-          eventStore.active = null;
-          addNotification(
-            "Auto-archive filter successfully added and matching events archived.",
-          );
-          goBack();
-        })
-        .catch((err) => addError(`${err}`));
+    if (!(params.dns_rrname || params.tls_sni || params.mac)) {
+      archiveAlertEvent(selectedEvent);
       return;
     }
 
-    archiveAlert();
+    // These filters can match only part of a group, so wait for the
+    // filter to be added, then archive just the matching alerts of the
+    // group (bounded by its IPs and time range, which are not saved in
+    // the filter), or the single event, and reload the alert list
+    // rather than marking the group archived.
+    request
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error(
+            `Failed to add auto-archive filter: ${response.status}`,
+          );
+        }
+        if (selectedEvent._metadata) {
+          return archiveAggregateAlert(selectedEvent, params);
+        }
+        return archiveEvent(selectedEvent);
+      })
+      .then(() => {
+        eventStore.events = [];
+        eventStore.active = null;
+        addNotification(
+          "Auto-archive filter successfully added and matching events archived.",
+        );
+        goBack();
+      })
+      .catch((err) => addError(`${err}`));
   };
 
   return (

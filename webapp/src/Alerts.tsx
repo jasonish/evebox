@@ -757,13 +757,22 @@ export function Alerts() {
     selectedEvent: EventWrapper,
     params: API.API.AddAutoArchiveRequest,
   ) => {
-    if (params.dns_rrname || params.tls_sni) {
+    // Filters that can match only part of a group: wait for the filter
+    // to be added, then archive just the matching alerts of the selected
+    // group (bounded by its IPs and time range, which are not saved in
+    // the filter), and only drop the row if the whole group went.
+    if (params.dns_rrname || params.tls_sni || params.mac) {
       API.API.addAutoArchive(params)
         .then((response) => {
           if (!response.ok) {
             throw new Error(
               `Failed to add auto-archive filter: ${response.status}`,
             );
+          }
+          if (!selectedEvent._metadata) {
+            return API.archiveEvent(selectedEvent).then(() => ({
+              data: { updated: 1 },
+            }));
           }
           return API.archiveAggregateAlert(selectedEvent, params);
         })
@@ -1274,8 +1283,8 @@ export function Alerts() {
 
                                     <AutoArchiveMenuElements
                                       event={event}
-                                      callback={(params) =>
-                                        autoArchiveWithParams(event, params)
+                                      callback={(params, snapshot) =>
+                                        autoArchiveWithParams(snapshot, params)
                                       }
                                     />
                                   </Show>

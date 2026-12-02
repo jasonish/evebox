@@ -3,7 +3,7 @@
 
 use crate::datetime::DateTime;
 use crate::error::AppError;
-use crate::eventrepo::{AlertGroupSpec, EventQueryParams, EventRepo};
+use crate::eventrepo::{AlertGroupArchive, AlertGroupSpec, EventQueryParams, EventRepo};
 use crate::prelude::*;
 use crate::queryparser;
 use crate::queryparser::{QueryElement, QueryValue};
@@ -188,6 +188,8 @@ pub(crate) async fn config(
         "defaults": &context.defaults,
         "datastore": datastore,
         "distribution": distribution,
+        // ECS indices key the sensor on agent.name rather than host.
+        "ecs": matches!(&context.datastore, EventRepo::Elastic(elastic) if elastic.is_ecs()),
         "pcap": pcap,
         "filestore": filestore,
         "live": live,
@@ -291,7 +293,7 @@ pub(crate) async fn alert_group_unstar(
 pub(crate) async fn alert_group_archive(
     Extension(context): Extension<Arc<ServerContext>>,
     SessionExtractor(_session): SessionExtractor,
-    Json(request): Json<AlertGroupSpec>,
+    Json(request): Json<AlertGroupArchive>,
 ) -> impl IntoResponse {
     match context.datastore.archive_by_alert_group(request).await {
         Ok(n) => {

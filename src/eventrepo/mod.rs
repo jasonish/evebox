@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 use crate::datetime::DateTime;
+use crate::eve::MacAddress;
 use crate::importer::EventSink;
 use crate::prelude::*;
 use crate::queryparser;
@@ -53,6 +54,25 @@ pub(crate) struct AlertGroupSpec {
     pub tls_sni: Option<String>,
     pub min_timestamp: String,
     pub max_timestamp: String,
+}
+
+/// An alert group archive request: the group, optionally narrowed to the
+/// alerts with an Ethernet address at either endpoint. Escalation takes
+/// the plain group.
+#[derive(Deserialize, Debug, Clone)]
+pub(crate) struct AlertGroupArchive {
+    #[serde(flatten)]
+    pub group: AlertGroupSpec,
+    /// Only alerts with this address in `ether.src_mac` or
+    /// `ether.dest_mac`, compared case-insensitively.
+    #[serde(default)]
+    pub mac: Option<MacAddress>,
+}
+
+impl From<AlertGroupSpec> for AlertGroupArchive {
+    fn from(group: AlertGroupSpec) -> Self {
+        Self { group, mac: None }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -145,10 +165,14 @@ impl EventRepo {
         }
     }
 
-    pub async fn archive_by_alert_group(&self, alert_group: AlertGroupSpec) -> Result<u64> {
+    pub async fn archive_by_alert_group(
+        &self,
+        request: impl Into<AlertGroupArchive>,
+    ) -> Result<u64> {
+        let request = request.into();
         match self {
-            EventRepo::Elastic(ds) => ds.archive_by_alert_group(alert_group).await,
-            EventRepo::SQLite(ds) => ds.archive_by_alert_group(alert_group).await,
+            EventRepo::Elastic(ds) => ds.archive_by_alert_group(request).await,
+            EventRepo::SQLite(ds) => ds.archive_by_alert_group(request).await,
         }
     }
 

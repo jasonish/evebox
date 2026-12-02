@@ -12,13 +12,13 @@ use crate::elastic::fieldcaps::{self, FieldCaps, FieldKind};
 use crate::elastic::importer::ElasticEventSink;
 use crate::elastic::request::exists_filter;
 use crate::elastic::{ElasticResponse, TAG_ARCHIVED, TAGS_ARCHIVED, TAGS_ESCALATED, request};
-use crate::eventrepo::AlertGroupSpec;
+use crate::eventrepo::{AlertGroupArchive, AlertGroupSpec};
 use crate::prelude::*;
 use crate::queryparser;
 use crate::queryparser::QueryElement;
 use crate::queryparser::QueryParser;
 use crate::server::session::Session;
-use crate::sqlite::configdb::{EventFilter, FilterOperator};
+use crate::sqlite::configdb::{ETHER_MAC_FIELD, ETHER_MAC_FIELDS, EventFilter, FilterOperator};
 use crate::util;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -214,6 +214,8 @@ impl ElasticEventRepo {
                 | "dest_ip"
                 | "dhcp.assigned_ip"
                 | "dhcp.client_mac"
+                | "ether.src_mac"
+                | "ether.dest_mac"
                 | "dns.type"
                 | "dns.rcode"
                 | "dns.rdata"
@@ -778,6 +780,7 @@ impl ElasticEventRepo {
             }
         }
 
+        hoist_ether(source);
         hoist_file_references(source);
 
         // Merge DNS suricata.eve.dns into top level dns.
@@ -792,10 +795,86 @@ impl ElasticEventRepo {
         }
     }
 
-    pub async fn archive_by_alert_group(&self, alert_group: AlertGroupSpec) -> Result<u64> {
+    pub async fn archive_by_alert_group(
+        &self,
+        request: impl Into<AlertGroupArchive>,
+    ) -> Result<u64> {
+        let request = request.into();
+        if request.mac.is_some() {
+            self.ensure_ether_mac_fields().await;
+        }
         let action = HistoryEntryBuilder::new_archived().build();
-        self.add_tags_by_alert_group(alert_group, &TAGS_ARCHIVED, &action)
-            .await
+        let query = self.build_alert_group_archive_query(&request);
+        self.add_tags_by_query(query, &TAGS_ARCHIVED, &action).await
+    }
+
+    /// The alert group filter, narrowed to the Ethernet address when one
+    /// is given, skipping alerts already archived.
+    fn build_alert_group_archive_query(&self, request: &AlertGroupArchive) -> serde_json::Value {
+        let mut must_not: Vec<serde_json::Value> = TAGS_ARCHIVED
+            .iter()
+            .map(|tag| json!({"term": {"tags": tag}}))
+            .collect();
+        let mut filter = self.build_alert_group_filter(&request.group, &mut must_not);
+        if let Some(mac) = &request.mac {
+            filter.push(self.ether_mac_filter(mac.as_str()));
+        }
+        json!({
+            "bool": {
+                "filter": filter,
+                "must_not": must_not,
+            }
+        })
+    }
+
+    /// The resolved names of the fields an Ethernet address filter
+    /// matches, before choosing a keyword sub-field. For ECS, Suricata's
+    /// fields are under `suricata.eve.ether`, and Filebeat's Suricata
+    /// module moves them to the ECS `source.mac` and `destination.mac`.
+    fn ether_mac_fields(&self) -> Vec<String> {
+        let mut fields: Vec<String> = ETHER_MAC_FIELDS
+            .iter()
+            .map(|field| self.base_field(field))
+            .collect();
+        if self.ecs {
+            fields.extend(["source.mac".to_string(), "destination.mac".to_string()]);
+        }
+        fields
+    }
+
+    /// Make sure the field table knows the Ethernet address fields, so
+    /// their keyword sub-fields are used.
+    pub(crate) async fn ensure_ether_mac_fields(&self) {
+        self.field_caps
+            .ensure(&self.client, &self.index_pattern, &self.ether_mac_fields())
+            .await;
+    }
+
+    /// Match an Ethernet address in either the source or destination
+    /// address field, case-insensitively, on the exact (keyword) fields.
+    ///
+    /// Shared by the auto-archive filter query and the constrained alert
+    /// group archive so both match the same alerts as ingest does.
+    ///
+    /// ECS `source.mac` and `destination.mac` are matched in both the
+    /// colon form Filebeat keeps from Suricata and the hyphenated form
+    /// ECS recommends.
+    pub(crate) fn ether_mac_filter(&self, mac: &str) -> serde_json::Value {
+        let hyphenated = mac.replace(':', "-");
+        let mut should = Vec::new();
+        for base in self.ether_mac_fields() {
+            let field = self.exact_field(&base);
+            let mut values = vec![mac];
+            if base == "source.mac" || base == "destination.mac" {
+                values.push(&hyphenated);
+            }
+            for value in values {
+                should.push(json!({
+                    "term": {&field: {"value": value, "case_insensitive": true}}
+                }));
+            }
+        }
+        json!({"bool": {"should": should, MINIMUM_SHOULD_MATCH: 1}})
     }
 
     fn build_auto_archive_query(&self, filter: &EventFilter) -> serde_json::Value {
@@ -805,6 +884,13 @@ impl ElasticEventRepo {
         ];
         for condition in &filter.conditions {
             match condition.op {
+                FilterOperator::Eq if condition.field == ETHER_MAC_FIELD => {
+                    match condition.value.as_str() {
+                        Some(mac) => filters.push(self.ether_mac_filter(mac)),
+                        // Never matches at ingest either.
+                        None => filters.push(json!({"bool": {"must_not": {"match_all": {}}}})),
+                    }
+                }
                 FilterOperator::Eq => filters.push(json!({
                     "term": {self.map_field(&condition.field): condition.value}
                 })),
@@ -1330,6 +1416,31 @@ impl ElasticEventRepo {
     }
 }
 
+/// Provide the EVE `ether.src_mac` and `ether.dest_mac` for ECS events,
+/// where the UI and the auto-archive matcher expect them, unless already
+/// present (for example from `event.original`). Taken from
+/// `suricata.eve.ether`, or from ECS `source.mac` and `destination.mac`,
+/// converting their hyphenated form to Suricata's lowercase colon form.
+fn hoist_ether(source: &mut serde_json::Value) {
+    if !(source["ether"].is_null() || source["ether"].is_object()) {
+        return;
+    }
+    for (field, ecs) in [("src_mac", "source"), ("dest_mac", "destination")] {
+        if !source["ether"][field].is_null() {
+            continue;
+        }
+        let mac = match &source["suricata"]["eve"]["ether"][field] {
+            serde_json::Value::String(mac) => Some(mac.clone()),
+            _ => source[ecs]["mac"]
+                .as_str()
+                .map(|mac| mac.replace('-', ":").to_ascii_lowercase()),
+        };
+        if let Some(mac) = mac {
+            source["ether"][field] = mac.into();
+        }
+    }
+}
+
 /// Hoist Suricata's file references from `suricata.eve` to directly under
 /// `_source`, where file download expects them, unless already present
 /// (for example from `event.original`).
@@ -1344,6 +1455,28 @@ fn hoist_file_references(source: &mut serde_json::Value) {
 #[cfg(test)]
 mod file_reference_test {
     use super::*;
+
+    #[test]
+    fn ether_is_hoisted_for_ecs() {
+        let mut source = json!({
+            "suricata": {"eve": {"ether": {"src_mac": "02:00:5e:10:00:01"}}},
+            "destination": {"mac": "02-00-5E-10-00-FE"},
+        });
+        hoist_ether(&mut source);
+        assert_eq!(source["ether"]["src_mac"], "02:00:5e:10:00:01");
+        assert_eq!(source["ether"]["dest_mac"], "02:00:5e:10:00:fe");
+
+        // Fields already present win; a non-object is left alone.
+        let mut source = json!({
+            "ether": {"src_mac": "02:00:5e:10:00:02"},
+            "source": {"mac": "02-00-5E-10-00-01"},
+        });
+        hoist_ether(&mut source);
+        assert_eq!(source["ether"]["src_mac"], "02:00:5e:10:00:02");
+        let mut source = json!({"ether": "x", "source": {"mac": "02-00-5E-10-00-01"}});
+        hoist_ether(&mut source);
+        assert_eq!(source["ether"], "x");
+    }
 
     #[test]
     fn file_references_are_hoisted_from_suricata_eve() {

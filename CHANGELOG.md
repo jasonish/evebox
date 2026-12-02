@@ -3,6 +3,11 @@
 ## Unreleased
 
 ### Added
+- Alerts can be auto-archived by Ethernet address, for devices whose IP
+  address changes: the auto-archive menu offers each Ethernet address of
+  the alert, optionally limited to its sensor, and archives alerts with
+  the same signature ID from or to that address.
+  https://github.com/jasonish/evebox/issues/389
 - Admin → SQLite shows event database details and can check whether the
   full-text search index matches the stored events.
 - Packet capture downloads can be saved as pcapng. A pcapng download

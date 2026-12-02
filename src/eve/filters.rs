@@ -326,6 +326,7 @@ mod test {
             dest_ip: None,
             dns_rrname: None,
             tls_sni: None,
+            mac: None,
             signature_id: 3301003,
             comment: None,
         }));
@@ -342,6 +343,45 @@ mod test {
         filter.run(&mut event);
 
         assert_auto_archived_by(&event, "filter");
+    }
+
+    #[test]
+    fn server_mac_filter_archives_only_the_selected_device_at_ingest() {
+        let mut auto_archive = AutoArchive::default();
+        auto_archive.add(&EventFilter::from(&FilterEntry {
+            sensor: None,
+            src_ip: None,
+            dest_ip: None,
+            dns_rrname: None,
+            tls_sni: None,
+            mac: Some("02:00:5e:10:00:01".parse().unwrap()),
+            signature_id: 3301003,
+            comment: None,
+        }));
+        let filter = AutoArchiveFilter::new(
+            Arc::new(RwLock::new(auto_archive)),
+            Arc::new(Metrics::default()),
+        );
+
+        // The selected device, now the destination and at a new IP.
+        let mut selected = serde_json::json!({
+            "event_type": "alert",
+            "src_ip": "10.0.0.99",
+            "ether": {"src_mac": "02:00:5e:10:00:fe", "dest_mac": "02:00:5E:10:00:01"},
+            "alert": {"signature_id": 3301003},
+        });
+        filter.run(&mut selected);
+        assert_auto_archived_by(&selected, "filter");
+
+        // Another device that took over the old lease.
+        let mut other = serde_json::json!({
+            "event_type": "alert",
+            "src_ip": "10.0.0.5",
+            "ether": {"src_mac": "02:00:5e:10:00:02", "dest_mac": "02:00:5e:10:00:fe"},
+            "alert": {"signature_id": 3301003},
+        });
+        filter.run(&mut other);
+        assert!(!other.has_tag("evebox.archived"));
     }
 
     #[test]

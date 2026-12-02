@@ -81,7 +81,19 @@ export function AdminFilters() {
                           <For each={filter.filter.conditions}>
                             {(condition) => (
                               <div class="ms-3 app-break-anywhere">
-                                <code>{condition.field}</code>{" "}
+                                <Show
+                                  when={condition.field === "ether.mac"}
+                                  fallback={<code>{condition.field}</code>}
+                                >
+                                  <span
+                                    title={
+                                      "Matches ether.src_mac or ether.dest_mac, ignoring case"
+                                    }
+                                  >
+                                    Ethernet address (<code>ether.src_mac</code>{" "}
+                                    or <code>ether.dest_mac</code>)
+                                  </span>
+                                </Show>{" "}
                                 {condition.op === "eq" ? "=" : condition.op}{" "}
                                 <code>{JSON.stringify(condition.value)}</code>
                               </div>
