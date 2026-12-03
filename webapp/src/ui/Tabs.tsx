@@ -22,6 +22,11 @@ export function Tab(props: TabProps): JSX.Element {
   return props as unknown as JSX.Element;
 }
 
+// Whether a resolved child is what <Tab> returned.
+function isTab(child: unknown): child is TabProps {
+  return typeof child === "object" && child !== null && "eventKey" in child;
+}
+
 const KEY_STEPS: { [key: string]: number } = {
   ArrowLeft: -1,
   ArrowUp: -1,
@@ -33,9 +38,11 @@ const KEY_STEPS: { [key: string]: number } = {
 // Every pane stays mounted; only the active one is displayed.
 //
 // The children must be <Tab> elements, directly or through <For> and
-// <Show>. Pass `activeKey` and `onSelect` to control the selection, or
-// leave `activeKey` out to let the component keep it, starting from
-// `defaultActiveKey` or the first tab.
+// <Show>. Anything else among them is ignored, such as what a <Show>
+// that is off or `condition && <Tab />` leaves behind. Pass `activeKey`
+// and `onSelect` to control the selection, or leave `activeKey` out to
+// let the component keep it, starting from `defaultActiveKey` or the
+// first tab.
 export function Tabs(props: {
   activeKey?: string;
   defaultActiveKey?: string;
@@ -44,7 +51,9 @@ export function Tabs(props: {
 }) {
   const id = createUniqueId();
   const resolved = children(() => props.children);
-  const tabs = createMemo(() => resolved.toArray() as unknown as TabProps[]);
+  const tabs = createMemo(() =>
+    (resolved.toArray() as unknown[]).filter(isTab),
+  );
   // The user's choice, used when `activeKey` is not given.
   const [selected, setSelected] = createSignal<string>();
 
