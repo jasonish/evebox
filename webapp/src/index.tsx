@@ -7,6 +7,7 @@ import { loadInitialTheme } from "./settings";
 import { AppRouter } from "./App";
 
 import "./styles/index.scss";
+import "./ui/bootstrap";
 
 // Initialize Chartjs.
 import { Chart, registerables } from "chart.js";

@@ -2,9 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 import {
-  Navigate,
-  Route,
   HashRouter,
+  type RouteDefinition,
   useLocation,
   useNavigate,
 } from "@solidjs/router";
@@ -38,6 +37,7 @@ import { TlsDashboard } from "./dashboards/TLS";
 import { HttpDashboard } from "./dashboards/HTTP";
 import { SshDashboard } from "./dashboards/SSH";
 import { AnomaliesDashboard } from "./dashboards/Anomalies";
+import { initializeTimeRange } from "./Top";
 import { TopView } from "./TopView";
 import { IS_AUTHENTICATED, SET_IS_AUTHENTICATED } from "./global";
 import { PcapDownload } from "./PcapDownload";
@@ -48,57 +48,71 @@ import { AdminElastic } from "./pages/admin/AdminElastic";
 import { AdminSqlite } from "./pages/admin/AdminSqlite";
 import { AdminAgents } from "./pages/admin/AdminAgents";
 
+const routes: RouteDefinition[] = [
+  {
+    path: "/",
+    component: AuthenticationRequired,
+    children: [
+      { path: "/", component: RedirectToIndex },
+      {
+        path: "inbox",
+        component: AlertState,
+        children: [
+          { path: "/", component: Alerts },
+          { path: ":id", component: EventView },
+        ],
+      },
+      {
+        path: "alerts",
+        component: AlertState,
+        children: [
+          { path: "/", component: Alerts },
+          { path: ":id", component: EventView },
+        ],
+      },
+      {
+        path: "escalated",
+        component: AlertState,
+        children: [
+          { path: "/", component: Alerts },
+          { path: ":id", component: EventView },
+        ],
+      },
+      { path: "events", component: Events },
+      { path: "live", component: Live },
+      { path: "top", component: TopView },
+      { path: "event/:id", component: EventView },
+      { path: "pcap", component: PcapDownload },
+      { path: "settings", component: Settings },
+      { path: "dashboards/overview", component: Overview },
+      { path: "dashboards/alerts", component: AlertsDashboard },
+      { path: "dashboards/dhcp", component: DHCP },
+      { path: "dashboards/dns", component: DnsDashboard },
+      { path: "dashboards/tls", component: TlsDashboard },
+      { path: "dashboards/http", component: HttpDashboard },
+      { path: "dashboards/ssh", component: SshDashboard },
+      { path: "dashboards/anomalies", component: AnomaliesDashboard },
+      { path: "dashboards/address/:address", component: Address },
+      { path: "stats", component: Stats },
+      {
+        path: "admin",
+        component: AdminLayout,
+        children: [
+          { path: "/", component: Admin },
+          { path: "filters", component: AdminFilters },
+          { path: "elastic", component: AdminElastic },
+          { path: "sqlite", component: AdminSqlite },
+          { path: "agents", component: AdminAgents },
+        ],
+      },
+      { path: "*", component: RedirectToIndex },
+    ],
+  },
+  { path: "/login", component: Login },
+];
+
 export function AppRouter() {
-  return (
-    <HashRouter root={App}>
-      <Route path={"/"} component={AuthenticationRequired}>
-        <Route path={"/"} component={RedirectToIndex} />
-
-        <Route path={"inbox"} component={AlertState}>
-          <Route path={"/"} component={Alerts} />
-          <Route path={":id"} component={EventView} />
-        </Route>
-
-        <Route path={"alerts"} component={AlertState}>
-          <Route path={"/"} component={Alerts} />
-          <Route path={":id"} component={EventView} />
-        </Route>
-
-        <Route path={"escalated"} component={AlertState}>
-          <Route path={"/"} component={Alerts} />
-          <Route path={":id"} component={EventView} />
-        </Route>
-
-        <Route path={"events"} component={Events} />
-        <Route path={"live"} component={Live} />
-        <Route path={"top"} component={TopView} />
-        <Route path={"event/:id"} component={EventView} />
-        <Route path={"pcap"} component={PcapDownload} />
-        <Route path={"settings"} component={Settings} />
-        <Route path={"dashboards/overview"} component={Overview} />
-        <Route path={"dashboards/alerts"} component={AlertsDashboard} />
-        <Route path={"dashboards/dhcp"} component={DHCP} />
-        <Route path={"dashboards/dns"} component={DnsDashboard} />
-        <Route path={"dashboards/tls"} component={TlsDashboard} />
-        <Route path={"dashboards/http"} component={HttpDashboard} />
-        <Route path={"dashboards/ssh"} component={SshDashboard} />
-        <Route path={"dashboards/anomalies"} component={AnomaliesDashboard} />
-        <Route path={"dashboards/address/:address"} component={Address} />
-        <Route path={"stats"} component={Stats} />
-
-        <Route path="admin" component={AdminLayout}>
-          <Route path="/" component={Admin} />
-          <Route path="filters" component={AdminFilters} />
-          <Route path="elastic" component={AdminElastic} />
-          <Route path="sqlite" component={AdminSqlite} />
-          <Route path="agents" component={AdminAgents} />
-        </Route>
-
-        <Route path="*" component={RedirectToIndex} />
-      </Route>
-      <Route path={"/login"} component={Login} />
-    </HashRouter>
-  );
+  return <HashRouter root={App}>{routes}</HashRouter>;
 }
 
 function App(props: any) {
@@ -106,8 +120,10 @@ function App(props: any) {
 }
 
 function RedirectToIndex() {
+  const navigate = useNavigate();
   const href = serverConfig()?.mode === "oneshot" ? "/events" : "/inbox";
-  return <Navigate href={href} />;
+  navigate(href, { replace: true });
+  return null;
 }
 
 function AuthenticationRequired(props: any) {
@@ -153,6 +169,7 @@ function AuthenticationRequired(props: any) {
           if (!mounted) return;
           console.log("Got server config:");
           console.log(config);
+          initializeTimeRange(config);
           serverConfigSet(config);
           setLoading(false);
           // Agent-backed PCAP capability can change without a server restart.

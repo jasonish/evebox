@@ -42,68 +42,38 @@ const TIME_RANGE_OPTIONS: [string, string][] = [
 ];
 
 function isValidTimeRange(range: string): boolean {
-  for (const tr of TIME_RANGE_OPTIONS) {
-    if (tr[0] === range) {
-      return true;
-    }
-  }
-  return false;
+  return TIME_RANGE_OPTIONS.some(([value]) => value === range);
 }
 
-function getServerTimeRange(): string | undefined {
-  const serverTimeRange = serverConfig()?.defaults?.time_range;
-  if (serverTimeRange === "all") {
-    return "";
-  }
-  if (serverTimeRange && isValidTimeRange(serverTimeRange)) {
-    return serverTimeRange;
-  }
-  return undefined;
+function getStoredTimeRange(): string | undefined {
+  const range = localStorage.getItem("TIME_RANGE");
+  return range !== null && isValidTimeRange(range) ? range : undefined;
 }
 
-let firstTimeRangeInitialization = true;
+const storedTimeRange = getStoredTimeRange();
+export const [TIME_RANGE, _SET_TIME_RANGE] = createSignal<string>(
+  storedTimeRange ?? DEFAULT_TIME_RANGE,
+);
 
-function getInitialTimeRange(): string {
-  const serverTimeRange = getServerTimeRange();
+let initializedFromConfig = false;
 
-  if (firstTimeRangeInitialization) {
-    firstTimeRangeInitialization = false;
-    if (serverConfig()?.mode === "oneshot") {
-      const timeRange = serverTimeRange ?? DEFAULT_TIME_RANGE;
-      console.log(`Resetting oneshot time range to ${timeRange || "all"}`);
-      localStorage.setItem("TIME_RANGE", timeRange);
-      return timeRange;
-    }
+// The server settings arrive asynchronously. Apply them before showing the
+// first page, but never reset the user's range on navigation or config refresh.
+export function initializeTimeRange(config: api.ConfigResponse) {
+  if (initializedFromConfig) return;
+  initializedFromConfig = true;
+
+  const configured = config.defaults?.time_range;
+  const range = configured === "all" ? "" : configured;
+  const defaultRange =
+    range !== undefined && isValidTimeRange(range) ? range : undefined;
+
+  if (config.mode === "oneshot") {
+    SET_TIME_RANGE(defaultRange ?? DEFAULT_TIME_RANGE);
+  } else if (storedTimeRange === undefined && defaultRange !== undefined) {
+    _SET_TIME_RANGE(defaultRange);
   }
-
-  const localTimeRange = localStorage.getItem("TIME_RANGE");
-  console.log(`Time-range from localStorage:`);
-  console.log(localTimeRange);
-
-  if (localTimeRange === "") {
-    console.log('localTimeRange is an empty string, returning ""');
-    return "";
-  }
-
-  if (localTimeRange && isValidTimeRange(localTimeRange)) {
-    console.log(`Using local storage time range of ${localTimeRange}`);
-    return localTimeRange;
-  }
-
-  if (serverTimeRange !== undefined) {
-    console.log(
-      `Using server side default time range of ${serverTimeRange || "all"}`,
-    );
-    return serverTimeRange;
-  }
-
-  console.log(`Using default time range of ${DEFAULT_TIME_RANGE}`);
-  return DEFAULT_TIME_RANGE;
 }
-
-/* START: Init TIME_RANGE */
-export const [TIME_RANGE, _SET_TIME_RANGE] =
-  createSignal<string>(DEFAULT_TIME_RANGE);
 
 export function SET_TIME_RANGE(range: string) {
   console.log(`Setting localStorage TIME_RANGE to ${range}`);
@@ -149,8 +119,6 @@ export function Top(props: {
       instance.dispose();
     }
   });
-
-  _SET_TIME_RANGE(getInitialTimeRange());
 
   onMount(() => {
     tinykeys(window, {
