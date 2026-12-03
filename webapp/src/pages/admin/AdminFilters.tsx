@@ -63,7 +63,7 @@ export function AdminFilters() {
             type="text"
             class="form-control w-auto"
             placeholder="Filter..."
-            oninput={onFilterChange}
+            onInput={onFilterChange}
           />
         </div>
       </AdminPageHeader>
