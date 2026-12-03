@@ -760,7 +760,7 @@ function EventTypeSummary(props: {
         type="button"
         class="btn app-event-summary-card d-flex flex-column align-items-center justify-content-center px-3 py-2"
         classList={{ active: !props.selected }}
-        aria-pressed={!props.selected}
+        aria-pressed={!props.selected ? "true" : "false"}
         onClick={() => props.select(undefined)}
       >
         <span class="fs-5 fw-semibold lh-sm">{total().toLocaleString()}</span>
@@ -774,7 +774,7 @@ function EventTypeSummary(props: {
             type="button"
             class="btn app-event-summary-card d-flex flex-column align-items-center justify-content-center px-3 py-2"
             classList={{ active: props.selected === row.key }}
-            aria-pressed={props.selected === row.key}
+            aria-pressed={props.selected === row.key ? "true" : "false"}
             onClick={() => props.select(String(row.key))}
           >
             <span class="fs-5 fw-semibold lh-sm">
