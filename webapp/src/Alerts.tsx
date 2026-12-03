@@ -539,7 +539,7 @@ export function Alerts() {
     if (view === View.Inbox) {
       removeEventsFromView(events);
     } else {
-      markEventsArchived(events);
+      batch(() => markEventsArchived(events));
     }
   }
 

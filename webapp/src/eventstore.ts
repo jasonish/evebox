@@ -82,20 +82,42 @@ export function toggleEventSelected(event: AlertRow) {
 }
 
 export function markEventsArchived(events: EventWrapper[]) {
-  const indexes = events
-    .map((event) => eventStore.events.findIndex((row) => row === event))
-    .filter((index) => index >= 0);
   const active = eventStore.active;
-  const archiveDetachedActive =
-    active !== null &&
-    events.includes(active) &&
-    !eventStore.events.includes(active);
-  const archive = (tags?: string[]) =>
-    tags?.includes(Tag.Archived) ? tags : [...(tags ?? []), Tag.Archived];
+  const additions = [];
+  for (const event of new Set(events)) {
+    const tags = event._source.tags;
+    if (!tags?.includes(Tag.Archived)) {
+      additions.push({
+        index: eventStore.events.findIndex((row) => row === event),
+        isActive: event === active,
+        tagIndex: tags?.length,
+      });
+    }
+  }
 
-  setEventStore("events", indexes, "_source", "tags", archive);
-  if (archiveDetachedActive) {
-    setEventStore("active", "_source", "tags", archive);
+  // An open detail view can be reading the same reactive tags array.
+  // Append within the store instead of replacing that array.
+  for (const { index, isActive, tagIndex } of additions) {
+    if (index >= 0) {
+      if (tagIndex === undefined) {
+        setEventStore("events", index, "_source", "tags", [Tag.Archived]);
+      } else {
+        setEventStore(
+          "events",
+          index,
+          "_source",
+          "tags",
+          tagIndex,
+          Tag.Archived,
+        );
+      }
+    } else if (isActive) {
+      if (tagIndex === undefined) {
+        setEventStore("active", "_source", "tags", [Tag.Archived]);
+      } else {
+        setEventStore("active", "_source", "tags", tagIndex, Tag.Archived);
+      }
+    }
   }
 }
 
