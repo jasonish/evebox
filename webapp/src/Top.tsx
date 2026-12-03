@@ -337,7 +337,7 @@ export function Top(props: {
                   <button
                     type="button"
                     class="btn btn-danger me-2"
-                    onclick={() => window.location.reload()}
+                    onClick={() => window.location.reload()}
                   >
                     Reload Required
                   </button>

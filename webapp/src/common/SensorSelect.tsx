@@ -50,7 +50,7 @@ export function SensorSelect(props: {
           </button>
         }
       >
-        <select class="form-select" onchange={setSensor}>
+        <select class="form-select" onChange={setSensor}>
           <option value={""}>All</option>
           <For each={sensors()}>
             {(sensor) => (

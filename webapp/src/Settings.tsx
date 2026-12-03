@@ -56,7 +56,7 @@ export function Settings() {
               <div class="col-md-8">
                 <select
                   class="form-select"
-                  onchange={(e) => setTheme(e.currentTarget.value)}
+                  onChange={(e) => setTheme(e.currentTarget.value)}
                 >
                   <option
                     value="light"
@@ -82,7 +82,7 @@ export function Settings() {
               <div class="col-md-8">
                 <select
                   class="form-select"
-                  onchange={(e) => setViewSize(e.currentTarget.value)}
+                  onChange={(e) => setViewSize(e.currentTarget.value)}
                 >
                   <option value="100" selected={getViewSize() === 100}>
                     100
@@ -117,7 +117,7 @@ export function Settings() {
               <div class="col-md-8">
                 <select
                   class="form-select"
-                  onchange={(e) => {
+                  onChange={(e) => {
                     let prefs = getClientPreferences();
                     switch (e.currentTarget.value) {
                       case "utc":
@@ -161,7 +161,7 @@ export function Settings() {
               <div class="col-md-8">
                 <select
                   class="form-select"
-                  onchange={(e) => {
+                  onChange={(e) => {
                     let prefs = getClientPreferences();
                     prefs.pcap_format =
                       e.currentTarget.value === "pcapng" ? "pcapng" : "pcap";

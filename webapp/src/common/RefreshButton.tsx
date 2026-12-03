@@ -23,7 +23,7 @@ export function RefreshButton(props: {
         type="button"
         class="btn btn-primary position-relative app-refresh-button"
         disabled={isLoading()}
-        onclick={props.refresh}
+        onClick={() => props.refresh()}
       >
         {isLoading() && loadingCount() === undefined ? "Loading" : "Refresh"}
       </button>
