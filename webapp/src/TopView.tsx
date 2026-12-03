@@ -2013,7 +2013,7 @@ export function TopView() {
           <div class="col">
             <form
               class="d-flex flex-wrap align-items-center gap-2"
-              onsubmit={(e) => e.preventDefault()}
+              onSubmit={(e) => e.preventDefault()}
             >
               <LiveButton
                 paused={paused()}
@@ -2024,7 +2024,7 @@ export function TopView() {
               <button
                 type="button"
                 class="btn btn-secondary"
-                onclick={(e) => {
+                onClick={(e) => {
                   reset();
                   e.currentTarget.blur();
                 }}
@@ -2050,7 +2050,7 @@ export function TopView() {
                 <select
                   class="form-select"
                   style={"width: auto;"}
-                  onchange={(e) => {
+                  onChange={(e) => {
                     setSearchParams({ window: e.currentTarget.value });
                     e.currentTarget.blur();
                   }}

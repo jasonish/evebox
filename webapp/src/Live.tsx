@@ -520,7 +520,7 @@ export function Live() {
             <button
               type="button"
               class="btn btn-secondary"
-              onclick={(e) => {
+              onClick={(e) => {
                 clear();
                 e.currentTarget.blur();
               }}
@@ -541,7 +541,7 @@ export function Live() {
                 <label class="input-group-text">Event Type</label>
                 <select
                   class="form-select"
-                  onchange={(e) => {
+                  onChange={(e) => {
                     const eventType = e.currentTarget.value;
                     setSearchParams({ event_type: eventType || undefined });
                     e.currentTarget.blur();
@@ -568,7 +568,7 @@ export function Live() {
                 <label class="input-group-text">Max Rows</label>
                 <select
                   class="form-select"
-                  onchange={(e) => {
+                  onChange={(e) => {
                     setMaxRows(Number(e.currentTarget.value));
                     e.currentTarget.blur();
                   }}
@@ -587,7 +587,7 @@ export function Live() {
           <div class="col mt-2">
             <form
               class="input-group"
-              onsubmit={(e) => {
+              onSubmit={(e) => {
                 e.preventDefault();
                 const input = e.currentTarget.elements.namedItem(
                   "q",
@@ -604,7 +604,7 @@ export function Live() {
                 class="form-control"
                 placeholder='Filter, e.g. src_ip:10.1.1.1, @ip:10.1.1.1, @sid:2016149, "ET INFO"'
                 value={searchParams.q || ""}
-                onkeydown={(e) => {
+                onKeyDown={(e) => {
                   if (e.key === "Escape") {
                     e.currentTarget.blur();
                   }
@@ -617,7 +617,7 @@ export function Live() {
               <button
                 class="btn btn-secondary"
                 type="button"
-                onclick={() => setSearchParams({ q: undefined })}
+                onClick={() => setSearchParams({ q: undefined })}
               >
                 Clear
               </button>
