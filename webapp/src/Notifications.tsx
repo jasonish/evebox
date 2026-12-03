@@ -3,7 +3,7 @@
 
 import { For } from "solid-js";
 import { createSignal } from "solid-js";
-import { Toast } from "solid-bootstrap";
+import { Toast } from "./ui/Toast";
 
 const DEFAULT_DELAY = 3000;
 
@@ -65,8 +65,16 @@ export function Notifications() {
                 removeNotification(e);
               }}
             >
-              <Toast.Header>Info</Toast.Header>
-              <Toast.Body>{e.message}</Toast.Body>
+              <div class="toast-header">
+                Info
+                <button
+                  type="button"
+                  class="btn-close"
+                  aria-label="Close"
+                  onClick={() => removeNotification(e)}
+                />
+              </div>
+              <div class="toast-body">{e.message}</div>
             </Toast>
           </>
         )}
