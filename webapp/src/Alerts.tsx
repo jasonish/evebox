@@ -33,7 +33,6 @@ import {
 } from "./icons";
 import { tinykeys } from "tinykeys";
 import { scrollToClass } from "./scroll";
-import { Transition } from "solid-transition-group";
 import { getViewSize } from "./settings";
 import { eventIsArchived, Tag } from "./event";
 import { IdleTimer } from "./idletimer";
@@ -932,369 +931,362 @@ export function Alerts() {
             timedOut={timedOut()}
           />
         </div>
-        <Transition name={"fade"}>
-          {visibleEvents().length > 0 && (
-            <div>
-              <table
-                class={"table table-hover mt-2 app-event-table"}
-                style={"margin-bottom: 0;"}
-              >
-                <thead>
-                  <tr>
-                    <th class={"app-w-1"}></th>
-                    <th class={"app-w-1"}>
-                      <input
-                        ref={toggleSelectAllRef}
-                        type={"checkbox"}
-                        class="form-check-input"
-                        onChange={(e) => {
-                          e.preventDefault();
-                          toggleSelectAll();
-                        }}
-                      />
-                    </th>
-                    <th class={"app-w-1"}></th>
-                    <SortHeader
-                      title={"#"}
-                      key={"count"}
-                      sortBy={getSortBy()}
-                      sortOrder={getSortOrder()}
-                      class={"app-col-count"}
-                      onclick={updateSort}
+        <Show when={visibleEvents().length > 0}>
+          <div class="app-fade-in">
+            <table
+              class={"table table-hover mt-2 app-event-table"}
+              style={"margin-bottom: 0;"}
+            >
+              <thead>
+                <tr>
+                  <th class={"app-w-1"}></th>
+                  <th class={"app-w-1"}>
+                    <input
+                      ref={toggleSelectAllRef}
+                      type={"checkbox"}
+                      class="form-check-input"
+                      onChange={(e) => {
+                        e.preventDefault();
+                        toggleSelectAll();
+                      }}
                     />
-                    <SortHeader
-                      title={"Timestamp"}
-                      key={"timestamp"}
-                      sortBy={getSortBy()}
-                      sortOrder={getSortOrder()}
-                      class={"app-col-timestamp"}
-                      onclick={updateSort}
-                    />
-                    <th class="app-col-address" style={"cursor: pointer"}>
-                      <span onClick={() => updateSort("source")}>
-                        Src{" "}
-                        <Show when={getSortBy() === "source"}>
-                          <SortCaret order={getSortOrder()}></SortCaret>
-                        </Show>
-                      </span>
-                      /{" "}
-                      <span onClick={() => updateSort("dest")}>
-                        Dst
-                        <Show when={getSortBy() === "dest"}>
-                          <SortCaret order={getSortOrder()}></SortCaret>
-                        </Show>
-                      </span>
-                    </th>
-                    <SortHeader
-                      title={"Signature"}
-                      key={"signature"}
-                      sortBy={getSortBy()}
-                      sortOrder={getSortOrder()}
-                      onclick={updateSort}
-                    />
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <For each={visibleEvents()}>
-                    {(event, i) => {
-                      let severity = event._source.alert?.severity || 3;
-                      let alert = event._source.alert!;
-                      return (
-                        <>
-                          <tr
-                            classList={{
-                              "evebox-row-info table-info": severity > 2,
-                              "evebox-row-warning table-warning":
-                                severity === 2,
-                              "table-danger": severity === 1,
-                              "event-row": true,
-                            }}
-                            onClick={() => {
-                              const index = i();
-                              setCursor(index);
-                              navigateToEvent(event, index);
+                  </th>
+                  <th class={"app-w-1"}></th>
+                  <SortHeader
+                    title={"#"}
+                    key={"count"}
+                    sortBy={getSortBy()}
+                    sortOrder={getSortOrder()}
+                    class={"app-col-count"}
+                    onclick={updateSort}
+                  />
+                  <SortHeader
+                    title={"Timestamp"}
+                    key={"timestamp"}
+                    sortBy={getSortBy()}
+                    sortOrder={getSortOrder()}
+                    class={"app-col-timestamp"}
+                    onclick={updateSort}
+                  />
+                  <th class="app-col-address" style={"cursor: pointer"}>
+                    <span onClick={() => updateSort("source")}>
+                      Src{" "}
+                      <Show when={getSortBy() === "source"}>
+                        <SortCaret order={getSortOrder()}></SortCaret>
+                      </Show>
+                    </span>
+                    /{" "}
+                    <span onClick={() => updateSort("dest")}>
+                      Dst
+                      <Show when={getSortBy() === "dest"}>
+                        <SortCaret order={getSortOrder()}></SortCaret>
+                      </Show>
+                    </span>
+                  </th>
+                  <SortHeader
+                    title={"Signature"}
+                    key={"signature"}
+                    sortBy={getSortBy()}
+                    sortOrder={getSortOrder()}
+                    onclick={updateSort}
+                  />
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                <For each={visibleEvents()}>
+                  {(event, i) => {
+                    let severity = event._source.alert?.severity || 3;
+                    let alert = event._source.alert!;
+                    return (
+                      <>
+                        <tr
+                          classList={{
+                            "evebox-row-info table-info": severity > 2,
+                            "evebox-row-warning table-warning": severity === 2,
+                            "table-danger": severity === 1,
+                            "event-row": true,
+                          }}
+                          onClick={() => {
+                            const index = i();
+                            setCursor(index);
+                            navigateToEvent(event, index);
+                          }}
+                        >
+                          <td>
+                            <Show when={cursor() === i()}>
+                              <BiCaretRightFill />
+                            </Show>
+                          </td>
+                          <td onClick={(e) => e.stopPropagation()}>
+                            <input
+                              type={"checkbox"}
+                              checked={
+                                eventStore.selected[event.rowKey] === true
+                              }
+                              class={"form-check-input"}
+                              style={"margin-top: 7px;"}
+                              onChange={() => toggleSelected(i())}
+                            />
+                          </td>
+                          <td
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              escalate(i());
                             }}
                           >
-                            <td>
-                              <Show when={cursor() === i()}>
-                                <BiCaretRightFill />
-                              </Show>
-                            </td>
-                            <td onClick={(e) => e.stopPropagation()}>
-                              <input
-                                type={"checkbox"}
-                                checked={
-                                  eventStore.selected[event.rowKey] === true
+                            <Switch fallback={<BiStar />}>
+                              <Match
+                                when={
+                                  event._metadata!.count > 0 &&
+                                  event._metadata!.count ===
+                                    event._metadata!.escalated_count
                                 }
-                                class={"form-check-input"}
-                                style={"margin-top: 7px;"}
-                                onChange={() => toggleSelected(i())}
-                              />
-                            </td>
-                            <td
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                escalate(i());
-                              }}
-                            >
-                              <Switch fallback={<BiStar />}>
-                                <Match
-                                  when={
-                                    event._metadata!.count > 0 &&
-                                    event._metadata!.count ===
-                                      event._metadata!.escalated_count
-                                  }
-                                >
-                                  <BiStarFill />
-                                </Match>
-                                <Match
-                                  when={
-                                    event._metadata!.escalated_count > 0 &&
-                                    event._metadata!.count >
-                                      event._metadata!.escalated_count
-                                  }
-                                >
-                                  <BiStarHalf />
-                                </Match>
-                              </Switch>
-                            </td>
-                            <td>
-                              <div
-                                class={"app-col-count"}
-                                style={"margin-top: 3px;"}
                               >
-                                {event._metadata!.count}
-                              </div>
-                            </td>
-                            <td class={"app-col-timestamp"}>
-                              <TimestampCell
-                                timestamp={event._source.timestamp}
-                                addFilter={addFilter}
-                              />
-                            </td>
-                            <td class={"app-col-address col-1"}>
-                              <AddressCell
-                                source={event._source}
-                                fn={addFilter}
-                              />
-                            </td>
-                            <td>
-                              <AlertDescription event={event} />
+                                <BiStarFill />
+                              </Match>
+                              <Match
+                                when={
+                                  event._metadata!.escalated_count > 0 &&
+                                  event._metadata!.count >
+                                    event._metadata!.escalated_count
+                                }
+                              >
+                                <BiStarHalf />
+                              </Match>
+                            </Switch>
+                          </td>
+                          <td>
+                            <div
+                              class={"app-col-count"}
+                              style={"margin-top: 3px;"}
+                            >
+                              {event._metadata!.count}
+                            </div>
+                          </td>
+                          <td class={"app-col-timestamp"}>
+                            <TimestampCell
+                              timestamp={event._source.timestamp}
+                              addFilter={addFilter}
+                            />
+                          </td>
+                          <td class={"app-col-address col-1"}>
+                            <AddressCell
+                              source={event._source}
+                              fn={addFilter}
+                            />
+                          </td>
+                          <td>
+                            <AlertDescription event={event} />
 
-                              <span
-                                class="app-show-on-hover ms-1"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  addFilter("@sid", "+", alert.signature_id);
-                                }}
-                                title="Filter for this SID"
-                              >
-                                <BiPlusCircle />
-                              </span>
-                              <span
-                                class="app-show-on-hover ms-1"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  addFilter("@sid", "-", alert.signature_id);
-                                }}
-                                title="Filter out this SID"
-                              >
-                                <BiDashCircle />
-                              </span>
-                            </td>
-                            <td
+                            <span
+                              class="app-show-on-hover ms-1"
                               onClick={(e) => {
                                 e.stopPropagation();
+                                addFilter("@sid", "+", alert.signature_id);
                               }}
+                              title="Filter for this SID"
                             >
-                              <div
-                                class="btn-group btn-group float-end"
-                                role="group"
-                                style={"margin-top: 5px !important"}
-                              >
-                                <Show when={!eventIsArchived(event)}>
-                                  <button
-                                    class="btn btn-secondary"
-                                    onClick={() => {
-                                      archiveByRelIndex(i());
+                              <BiPlusCircle />
+                            </span>
+                            <span
+                              class="app-show-on-hover ms-1"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                addFilter("@sid", "-", alert.signature_id);
+                              }}
+                              title="Filter out this SID"
+                            >
+                              <BiDashCircle />
+                            </span>
+                          </td>
+                          <td
+                            onClick={(e) => {
+                              e.stopPropagation();
+                            }}
+                          >
+                            <div
+                              class="btn-group btn-group float-end"
+                              role="group"
+                              style={"margin-top: 5px !important"}
+                            >
+                              <Show when={!eventIsArchived(event)}>
+                                <button
+                                  class="btn btn-secondary"
+                                  onClick={() => {
+                                    archiveByRelIndex(i());
+                                  }}
+                                >
+                                  Archive
+                                </button>
+                              </Show>
+
+                              <Show when={!eventIsArchived(event)}>
+                                <button
+                                  class="btn btn-secondary"
+                                  onClick={() => escalateArchive(i())}
+                                >
+                                  <BiArchive />
+                                  <BiStar
+                                    style={
+                                      "position: absolute; top: 5px; left: 18px;"
+                                    }
+                                  />
+                                </button>
+                              </Show>
+
+                              <button
+                                type="button"
+                                class="btn btn-secondary dropdown-toggle"
+                                data-app-action-toggle
+                                data-bs-toggle="dropdown"
+                                aria-expanded="false"
+                              ></button>
+
+                              <ul class="dropdown-menu">
+                                <li>
+                                  <a
+                                    href="#"
+                                    class="dropdown-item"
+                                    onClick={(e) => {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      escalateArchive(i());
                                     }}
                                   >
-                                    Archive
-                                  </button>
-                                </Show>
+                                    Escalate and Archive
+                                  </a>
+                                </li>
 
-                                <Show when={!eventIsArchived(event)}>
-                                  <button
-                                    class="btn btn-secondary"
-                                    onClick={() => escalateArchive(i())}
+                                <li>
+                                  <a
+                                    href="#"
+                                    class="dropdown-item"
+                                    onClick={(e) => {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      selectBySignatureId(alert.signature_id);
+                                    }}
                                   >
-                                    <BiArchive />
-                                    <BiStar
-                                      style={
-                                        "position: absolute; top: 5px; left: 18px;"
-                                      }
-                                    />
-                                  </button>
+                                    Select all with SID {alert.signature_id}
+                                  </a>
+                                </li>
+
+                                <li>
+                                  <a
+                                    class="dropdown-item"
+                                    href="#"
+                                    onClick={(e) => {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      filterForSignatureId(alert.signature_id);
+                                    }}
+                                  >
+                                    Filter for SID {alert.signature_id}
+                                  </a>
+                                </li>
+                                <li>
+                                  <a
+                                    class="dropdown-item"
+                                    href="#"
+                                    onClick={(e) => {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      filterOutSignatureId(alert.signature_id);
+                                    }}
+                                  >
+                                    Filter out SID {alert.signature_id}
+                                  </a>
+                                </li>
+                                <li>
+                                  <a
+                                    class="dropdown-item"
+                                    href="#"
+                                    onClick={(e) => {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      addFilter(
+                                        "@from",
+                                        "",
+                                        event._source.timestamp,
+                                      );
+                                    }}
+                                  >
+                                    Filter for from {event._source.timestamp}
+                                  </a>
+                                </li>
+                                <li>
+                                  <a
+                                    class="dropdown-item"
+                                    href="#"
+                                    onClick={(e) => {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      addFilter(
+                                        "@to",
+                                        "",
+                                        event._source.timestamp,
+                                      );
+                                    }}
+                                  >
+                                    Filter for to {event._source.timestamp}
+                                  </a>
+                                </li>
+                                <Show when={event._source.host}>
+                                  <li>
+                                    <a
+                                      class="dropdown-item"
+                                      href="#"
+                                      onClick={(e) => {
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                        addFilter(
+                                          "host",
+                                          "",
+                                          event._source.host,
+                                        );
+                                      }}
+                                    >
+                                      Filter for sensor {event._source.host}
+                                    </a>
+                                  </li>
+                                  <li>
+                                    <a
+                                      class="dropdown-item"
+                                      href="#"
+                                      onClick={(e) => {
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                        addFilter(
+                                          "host",
+                                          "-",
+                                          event._source.host,
+                                        );
+                                      }}
+                                    >
+                                      Filter out host {event._source.host}
+                                    </a>
+                                  </li>
+
+                                  <AutoArchiveMenuElements
+                                    event={event}
+                                    callback={(params, snapshot) =>
+                                      autoArchiveWithParams(snapshot, params)
+                                    }
+                                  />
                                 </Show>
-
-                                <button
-                                  type="button"
-                                  class="btn btn-secondary dropdown-toggle"
-                                  data-app-action-toggle
-                                  data-bs-toggle="dropdown"
-                                  aria-expanded="false"
-                                ></button>
-
-                                <ul class="dropdown-menu">
-                                  <li>
-                                    <a
-                                      href="#"
-                                      class="dropdown-item"
-                                      onClick={(e) => {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        escalateArchive(i());
-                                      }}
-                                    >
-                                      Escalate and Archive
-                                    </a>
-                                  </li>
-
-                                  <li>
-                                    <a
-                                      href="#"
-                                      class="dropdown-item"
-                                      onClick={(e) => {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        selectBySignatureId(alert.signature_id);
-                                      }}
-                                    >
-                                      Select all with SID {alert.signature_id}
-                                    </a>
-                                  </li>
-
-                                  <li>
-                                    <a
-                                      class="dropdown-item"
-                                      href="#"
-                                      onClick={(e) => {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        filterForSignatureId(
-                                          alert.signature_id,
-                                        );
-                                      }}
-                                    >
-                                      Filter for SID {alert.signature_id}
-                                    </a>
-                                  </li>
-                                  <li>
-                                    <a
-                                      class="dropdown-item"
-                                      href="#"
-                                      onClick={(e) => {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        filterOutSignatureId(
-                                          alert.signature_id,
-                                        );
-                                      }}
-                                    >
-                                      Filter out SID {alert.signature_id}
-                                    </a>
-                                  </li>
-                                  <li>
-                                    <a
-                                      class="dropdown-item"
-                                      href="#"
-                                      onClick={(e) => {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        addFilter(
-                                          "@from",
-                                          "",
-                                          event._source.timestamp,
-                                        );
-                                      }}
-                                    >
-                                      Filter for from {event._source.timestamp}
-                                    </a>
-                                  </li>
-                                  <li>
-                                    <a
-                                      class="dropdown-item"
-                                      href="#"
-                                      onClick={(e) => {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        addFilter(
-                                          "@to",
-                                          "",
-                                          event._source.timestamp,
-                                        );
-                                      }}
-                                    >
-                                      Filter for to {event._source.timestamp}
-                                    </a>
-                                  </li>
-                                  <Show when={event._source.host}>
-                                    <li>
-                                      <a
-                                        class="dropdown-item"
-                                        href="#"
-                                        onClick={(e) => {
-                                          e.preventDefault();
-                                          e.stopPropagation();
-                                          addFilter(
-                                            "host",
-                                            "",
-                                            event._source.host,
-                                          );
-                                        }}
-                                      >
-                                        Filter for sensor {event._source.host}
-                                      </a>
-                                    </li>
-                                    <li>
-                                      <a
-                                        class="dropdown-item"
-                                        href="#"
-                                        onClick={(e) => {
-                                          e.preventDefault();
-                                          e.stopPropagation();
-                                          addFilter(
-                                            "host",
-                                            "-",
-                                            event._source.host,
-                                          );
-                                        }}
-                                      >
-                                        Filter out host {event._source.host}
-                                      </a>
-                                    </li>
-
-                                    <AutoArchiveMenuElements
-                                      event={event}
-                                      callback={(params, snapshot) =>
-                                        autoArchiveWithParams(snapshot, params)
-                                      }
-                                    />
-                                  </Show>
-                                </ul>
-                              </div>
-                            </td>
-                          </tr>
-                        </>
-                      );
-                    }}
-                  </For>
-                </tbody>
-              </table>
-            </div>
-          )}
-        </Transition>
+                              </ul>
+                            </div>
+                          </td>
+                        </tr>
+                      </>
+                    );
+                  }}
+                </For>
+              </tbody>
+            </table>
+          </div>
+        </Show>
         <Show when={visibleEvents().length > 0}>
           <div
             class="mt-2"
