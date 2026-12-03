@@ -5,6 +5,7 @@ import {
   createEffect,
   createResource,
   createSignal,
+  on,
   Show,
   Suspense,
 } from "solid-js";
@@ -30,7 +31,7 @@ export const Login = () => {
   });
   const [error, setError] = createSignal(false);
 
-  const [searchParams, setSearchParams] = useSearchParams<{
+  const [searchParams] = useSearchParams<{
     redirectTo?: string;
   }>();
   const [loginOptions] = createResource(getLoginOptions);
@@ -54,18 +55,17 @@ export const Login = () => {
     return loginForm.username.length > 0 && loginForm.password.length > 0;
   };
 
-  createEffect(async () => {
-    let options = loginOptions();
-    if (options) {
-      let redirectTo = searchParams.redirectTo || "/inbox";
-      if (!options.authentication.required) {
+  createEffect(
+    on([loginOptions, () => searchParams.redirectTo], ([options, redirect]) => {
+      if (options && !options.authentication.required) {
+        const redirectTo = redirect || "/inbox";
         console.log(
           `No authentication required, navigating back to ${redirectTo}`,
         );
         navigate(redirectTo);
       }
-    }
-  });
+    }),
+  );
 
   return (
     <>

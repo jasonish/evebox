@@ -15,20 +15,22 @@ import {
 } from "./preferences";
 
 import * as bootstrap from "bootstrap";
-import { createEffect } from "solid-js";
+import { createEffect, on } from "solid-js";
 import { BiQuestionCircle } from "./icons";
 import "./ui/bootstrap";
 
 export function Settings() {
-  createEffect(() => {
-    const popoverTriggerList = document.querySelectorAll(
-      '[data-bs-toggle="popover"]',
-    );
-    [...popoverTriggerList].map(
-      (popoverTriggerEl) =>
-        new bootstrap.Popover(popoverTriggerEl, { html: true }),
-    );
-  });
+  // Initialize the popovers once, after the form is rendered.
+  createEffect(
+    on([], () => {
+      const popoverTriggerList = document.querySelectorAll(
+        '[data-bs-toggle="popover"]',
+      );
+      for (const element of popoverTriggerList) {
+        new bootstrap.Popover(element, { html: true });
+      }
+    }),
+  );
 
   const query_timeout_tooltip =
     "<b>Experimental:</b> Timeout queries after a number of seconds. 0 to disable timeout. If set, recommended to be at least 3 seconds. Not applied to all queries yet. <br/>Default: 5 (disabled)";

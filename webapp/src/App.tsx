@@ -8,7 +8,14 @@ import {
   useLocation,
   useNavigate,
 } from "@solidjs/router";
-import { createEffect, createSignal, onCleanup, onMount, Show } from "solid-js";
+import {
+  createEffect,
+  createSignal,
+  on,
+  onCleanup,
+  onMount,
+  Show,
+} from "solid-js";
 
 import * as API from "./api";
 import { Alerts, AlertState } from "./Alerts";
@@ -117,18 +124,21 @@ function AuthenticationRequired(props: any) {
     }
   });
 
-  createEffect(() => {
-    if (!IS_AUTHENTICATED() && mounted) {
-      console.log(
-        "App is mounted but not authenticated, redirecting to login.",
-      );
-      navigate(
-        `/login?redirectTo=${encodeURIComponent(
-          location.pathname + "?" + location.search,
-        )}`,
-      );
-    }
-  });
+  createEffect(
+    on(IS_AUTHENTICATED, (authenticated) => {
+      // The mounted flag guards the callback; it is not an auth change.
+      if (!authenticated && mounted) {
+        console.log(
+          "App is mounted but not authenticated, redirecting to login.",
+        );
+        navigate(
+          `/login?redirectTo=${encodeURIComponent(
+            location.pathname + "?" + location.search,
+          )}`,
+        );
+      }
+    }),
+  );
 
   onMount(() => {
     console.log("Wrapper.onMount: checking user");

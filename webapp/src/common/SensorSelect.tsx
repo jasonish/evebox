@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: (C) 2023 Jason Ish <jason@codemonkey.net>
 // SPDX-License-Identifier: MIT
 
-import { createEffect, createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, For, on, Show } from "solid-js";
 import { API } from "../api";
 import { serverConfig } from "../config";
 
@@ -16,15 +16,18 @@ export function SensorSelect(props: {
   const [sensors, setSensors] = createSignal<string[]>([]);
   const [loading, setLoading] = createSignal(true);
 
-  createEffect(() => {
-    API.getSensors()
-      .then((response) => {
-        setSensors(response.data);
-      })
-      .finally(() => {
-        setLoading(false);
-      });
-  });
+  // Fetch the available sensors once per mount, not when selection changes.
+  createEffect(
+    on([], () => {
+      API.getSensors()
+        .then((response) => {
+          setSensors(response.data);
+        })
+        .finally(() => {
+          setLoading(false);
+        });
+    }),
+  );
   function setSensor(event: any) {
     let sensor = event.currentTarget.value;
     if (sensor === "") {

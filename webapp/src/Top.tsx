@@ -3,7 +3,7 @@
 
 import { useNavigate, useSearchParams } from "@solidjs/router";
 import {
-  createEffect,
+  createMemo,
   createSignal,
   For,
   onCleanup,
@@ -29,7 +29,7 @@ export const closeHelp = () => setShowHelp(false);
 
 const DEFAULT_TIME_RANGE = "24h";
 
-const TIME_RANGE_OPTIONS = [
+const TIME_RANGE_OPTIONS: [string, string][] = [
   ["1m", "Last Minute"],
   ["1h", "Last 1 Hour"],
   ["3h", "Last 3 Hours"],
@@ -122,12 +122,15 @@ export function Top(props: {
   const [_searchParams, setSearchParams] = useSearchParams();
   const brand = props.brand || "EveBox";
 
-  // Filter time range options based on excludeTimeRanges prop
-  const timeRangeOptions = props.excludeTimeRanges
-    ? TIME_RANGE_OPTIONS.filter(
-        (opt) => !props.excludeTimeRanges!.includes(opt[0] as string),
-      )
-    : TIME_RANGE_OPTIONS;
+  const timeRangeOptions = createMemo(() => {
+    const excluded = props.excludeTimeRanges;
+    return excluded
+      ? TIME_RANGE_OPTIONS.filter(([range]) => !excluded.includes(range))
+      : TIME_RANGE_OPTIONS;
+  });
+  const timeRangeLabel = createMemo(
+    () => timeRangeOptions().find(([range]) => range === TIME_RANGE())?.[1],
+  );
 
   let collapseElement!: HTMLDivElement;
   onCleanup(() => {
@@ -204,16 +207,6 @@ export function Top(props: {
         }
       },
     });
-  });
-
-  createEffect(() => {
-    if (!props.disableRange) {
-      for (let opt of timeRangeOptions) {
-        if (opt[0] === TIME_RANGE()) {
-          document.getElementById("time-range-dropdown")!.innerHTML = opt[1]!;
-        }
-      }
-    }
   });
 
   async function logout() {
@@ -354,19 +347,21 @@ export function Top(props: {
                       style={{ width: "9em" }}
                       data-bs-toggle="dropdown"
                       aria-expanded="false"
-                    />
+                    >
+                      {timeRangeLabel()}
+                    </button>
                     <div class="dropdown-menu">
-                      <For each={timeRangeOptions}>
-                        {(o) => (
+                      <For each={timeRangeOptions()}>
+                        {([range, label]) => (
                           <button
                             type="button"
                             class="dropdown-item"
                             onClick={(e) => {
-                              SET_TIME_RANGE(o[0] as string);
+                              SET_TIME_RANGE(range);
                               e.currentTarget.blur();
                             }}
                           >
-                            {o[1]}
+                            {label}
                           </button>
                         )}
                       </For>
