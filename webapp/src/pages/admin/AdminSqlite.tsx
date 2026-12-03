@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: (C) 2026 Jason Ish <jason@codemonkey.net>
 // SPDX-License-Identifier: MIT
 
-import { Navigate } from "@solidjs/router";
+import { useNavigate } from "@solidjs/router";
 import { Show, createResource, createSignal } from "solid-js";
 import { API } from "../../api";
 import { serverConfig } from "../../config";
@@ -12,11 +12,19 @@ export function AdminSqlite() {
   return (
     <Show
       when={serverConfig()?.datastore === "sqlite"}
-      fallback={<Navigate href="/admin" />}
+      fallback={<RedirectToAdmin />}
     >
       <SqliteDiagnostics />
     </Show>
   );
+}
+
+// Router 2.0 has no <Navigate>; redirect from component setup instead,
+// replacing the history entry as <Navigate> did.
+function RedirectToAdmin() {
+  const navigate = useNavigate();
+  navigate("/admin", { replace: true });
+  return null;
 }
 
 function SqliteDiagnostics() {
