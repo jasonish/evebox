@@ -819,54 +819,59 @@ function PieChart(props: { data: any[]; ref?: any }) {
   const chartId = createUniqueId();
   let chart: any = null;
 
-  createEffect(() => {
-    const element = getChartCanvasElement(chartId);
+  createEffect(
+    on(
+      () => props.data,
+      (rows) => {
+        const element = getChartCanvasElement(chartId);
 
-    if (chart != null) {
-      chart.destroy();
-    }
+        if (chart != null) {
+          chart.destroy();
+        }
 
-    chart = new Chart(element, {
-      type: "pie",
-      data: {
-        labels: props.data.map((e) => e.key),
-        datasets: [
-          {
-            data: props.data.map((e) => e.count),
-            backgroundColor: props.data.map(
-              (_: unknown, i: number) => Colors[i % Colors.length],
-            ),
-            borderColor: props.data.map(
-              (_: unknown, i: number) => Colors[i % Colors.length],
-            ),
-            borderWidth: 1,
+        chart = new Chart(element, {
+          type: "pie",
+          data: {
+            labels: rows.map((e) => e.key),
+            datasets: [
+              {
+                data: rows.map((e) => e.count),
+                backgroundColor: rows.map(
+                  (_: unknown, i: number) => Colors[i % Colors.length],
+                ),
+                borderColor: rows.map(
+                  (_: unknown, i: number) => Colors[i % Colors.length],
+                ),
+                borderWidth: 1,
+              },
+            ],
           },
-        ],
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: {
-          legend: {
-            display: true,
-            labels: {
-              font: {
-                size: 10,
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: {
+                display: true,
+                labels: {
+                  font: {
+                    size: 10,
+                  },
+                },
+                onHover: (_evt, legendItem) => {
+                  const activeElement = {
+                    datasetIndex: 0,
+                    index: legendItem.index,
+                  };
+                  chart.tooltip.setActiveElements([activeElement]);
+                  chart.update();
+                },
               },
             },
-            onHover: (_evt, legendItem) => {
-              const activeElement = {
-                datasetIndex: 0,
-                index: legendItem.index,
-              };
-              chart.tooltip.setActiveElements([activeElement]);
-              chart.update();
-            },
           },
-        },
+        });
       },
-    });
-  });
+    ),
+  );
 
   return (
     <>

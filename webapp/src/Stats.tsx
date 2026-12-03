@@ -7,6 +7,7 @@ import {
   createSignal,
   For,
   JSX,
+  on,
   onCleanup,
   onMount,
   Show,
@@ -133,35 +134,28 @@ export function Stats(): JSX.Element {
     destroyAllCharts();
   });
 
-  // React to URL parameter changes and time range changes
-  createEffect(() => {
-    // Track these reactive values to trigger re-render
-    const sensor = searchParams.sensor;
-    const minTs = searchParams.min_timestamp;
-    const maxTs = searchParams.max_timestamp;
-    const tr = TIME_RANGE();
-
-    refresh();
-  });
-
-  // Clear timestamps when time range selector changes
-  let previousTimeRange: string | undefined;
-  createEffect(() => {
-    const currentTimeRange = TIME_RANGE();
-
-    // If time range changed and we had a previous value, clear timestamps
-    if (
-      previousTimeRange !== undefined &&
-      previousTimeRange !== currentTimeRange
-    ) {
-      setSearchParams({
-        min_timestamp: undefined,
-        max_timestamp: undefined,
-      });
-    }
-
-    previousTimeRange = currentTimeRange;
-  });
+  createEffect(
+    on(
+      [
+        TIME_RANGE,
+        () => searchParams.min_timestamp,
+        () => searchParams.max_timestamp,
+        () => searchParams.sensor,
+      ],
+      ([range, min, max], prev) => {
+        // Changing range leaves a pinned window. Wait for the URL update
+        // instead of loading the old timestamps and then loading again.
+        if (prev && prev[0] !== range && (min || max)) {
+          setSearchParams({
+            min_timestamp: undefined,
+            max_timestamp: undefined,
+          });
+          return;
+        }
+        refresh();
+      },
+    ),
+  );
 
   function destroyAllCharts() {
     console.log("Destroying charts...");
