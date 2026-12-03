@@ -20,7 +20,6 @@ import { formatEventDescription } from "./formatters";
 import { BiCaretRightFill, BiDashCircle, BiPlusCircle } from "./icons";
 import { tinykeys } from "tinykeys";
 import { scrollToClass } from "./scroll";
-import { Transition } from "solid-transition-group";
 import { eventIsArchived, eventSetArchived } from "./event";
 import { AlertDescription } from "./Alerts";
 import { EventsQueryParams } from "./api";
@@ -516,149 +515,145 @@ export function Events() {
 
         <div class="row">
           <div class="col mt-2">
-            <Transition name={"fade"}>
-              {events().length > 0 && (
-                <div>
-                  <table class={"table table-sm table-hover app-event-table"}>
-                    <thead>
-                      <tr>
-                        <th class={"app-w-1"}></th>
-                        <th class={"app-col-timestamp"}>Timestamp</th>
-                        <th class={"app-col-event-type"}>Type</th>
-                        <th class={"app-col-address"}>Src/Dst</th>
-                        <th>Description</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <For each={events()}>
-                        {(event, i) => {
-                          let severity = event._source.alert?.severity;
-                          return (
-                            <>
-                              <tr
-                                onClick={() => openEventById(event._id)}
-                                classList={{
-                                  "table-info": severity! > 2,
-                                  "table-warning": severity === 2,
-                                  "table-danger": severity === 1,
-                                  "table-success": severity === undefined,
-                                }}
+            <Show when={events().length > 0}>
+              <div class="app-fade-in">
+                <table class={"table table-sm table-hover app-event-table"}>
+                  <thead>
+                    <tr>
+                      <th class={"app-w-1"}></th>
+                      <th class={"app-col-timestamp"}>Timestamp</th>
+                      <th class={"app-col-event-type"}>Type</th>
+                      <th class={"app-col-address"}>Src/Dst</th>
+                      <th>Description</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <For each={events()}>
+                      {(event, i) => {
+                        let severity = event._source.alert?.severity;
+                        return (
+                          <>
+                            <tr
+                              onClick={() => openEventById(event._id)}
+                              classList={{
+                                "table-info": severity! > 2,
+                                "table-warning": severity === 2,
+                                "table-danger": severity === 1,
+                                "table-success": severity === undefined,
+                              }}
+                            >
+                              <td
+                                class={"app-w-1"}
+                                style={"min-width: 1.5em !important;"}
                               >
-                                <td
-                                  class={"app-w-1"}
-                                  style={"min-width: 1.5em !important;"}
+                                <Show when={cursor() === i()}>
+                                  <BiCaretRightFill />
+                                </Show>
+                              </td>
+                              <td class={"app-col-timestamp"}>
+                                <TimestampCell
+                                  timestamp={event._source.timestamp}
+                                  addFilter={addFilter}
+                                />
+                              </td>
+                              <td class={"app-col-event-type"}>
+                                {event._source.event_type?.toUpperCase() ||
+                                  "???"}
+                                <span
+                                  class="app-show-on-hover ms-1"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    addFilter(
+                                      "event_type",
+                                      "+",
+                                      event._source.event_type,
+                                    );
+                                  }}
+                                  title={`Filter for event_type: ${event._source.event_type}`}
                                 >
-                                  <Show when={cursor() === i()}>
-                                    <BiCaretRightFill />
-                                  </Show>
-                                </td>
-                                <td class={"app-col-timestamp"}>
-                                  <TimestampCell
-                                    timestamp={event._source.timestamp}
-                                    addFilter={addFilter}
-                                  />
-                                </td>
-                                <td class={"app-col-event-type"}>
-                                  {event._source.event_type?.toUpperCase() ||
-                                    "???"}
-                                  <span
-                                    class="app-show-on-hover ms-1"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      addFilter(
-                                        "event_type",
-                                        "+",
-                                        event._source.event_type,
-                                      );
-                                    }}
-                                    title={`Filter for event_type: ${event._source.event_type}`}
-                                  >
-                                    <BiPlusCircle />
-                                  </span>
-                                  <span
-                                    class="app-show-on-hover ms-1"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      addFilter(
-                                        "event_type",
-                                        "-",
-                                        event._source.event_type,
-                                      );
-                                    }}
-                                    title={`Filter out event_type: ${event._source.event_type}`}
-                                  >
-                                    <BiDashCircle />
-                                  </span>
-                                </td>
-                                <td
-                                  class={"app-col-address"}
-                                  style={"width: 0%;"}
+                                  <BiPlusCircle />
+                                </span>
+                                <span
+                                  class="app-show-on-hover ms-1"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    addFilter(
+                                      "event_type",
+                                      "-",
+                                      event._source.event_type,
+                                    );
+                                  }}
+                                  title={`Filter out event_type: ${event._source.event_type}`}
                                 >
-                                  <Switch fallback={<>{event._source.host}</>}>
-                                    <Match when={event._source.src_ip}>
-                                      <AddressCell
-                                        source={event._source}
-                                        fn={addFilter}
-                                      />
-                                    </Match>
-                                    <Match
-                                      when={
-                                        event._source.arp &&
-                                        event._source.arp.src_ip
-                                      }
-                                    >
-                                      <AddressCell
-                                        source={event._source.arp}
-                                        fn={addFilter}
-                                      />
-                                    </Match>
-                                  </Switch>
-                                </td>
-                                <td class={"app-break-anywhere col-auto"}>
-                                  <Switch
-                                    fallback={
-                                      <>
-                                        {formatEventDescription(event)}
-                                        <AppProtoBadge
-                                          event={event}
-                                          class={"ms-2"}
-                                        />
-                                      </>
+                                  <BiDashCircle />
+                                </span>
+                              </td>
+                              <td
+                                class={"app-col-address"}
+                                style={"width: 0%;"}
+                              >
+                                <Switch fallback={<>{event._source.host}</>}>
+                                  <Match when={event._source.src_ip}>
+                                    <AddressCell
+                                      source={event._source}
+                                      fn={addFilter}
+                                    />
+                                  </Match>
+                                  <Match
+                                    when={
+                                      event._source.arp &&
+                                      event._source.arp.src_ip
                                     }
                                   >
-                                    <Match
-                                      when={
-                                        event._source.event_type === "alert"
-                                      }
-                                    >
-                                      <AlertDescription event={event} />
-                                    </Match>
-                                  </Switch>
+                                    <AddressCell
+                                      source={event._source.arp}
+                                      fn={addFilter}
+                                    />
+                                  </Match>
+                                </Switch>
+                              </td>
+                              <td class={"app-break-anywhere col-auto"}>
+                                <Switch
+                                  fallback={
+                                    <>
+                                      {formatEventDescription(event)}
+                                      <AppProtoBadge
+                                        event={event}
+                                        class={"ms-2"}
+                                      />
+                                    </>
+                                  }
+                                >
+                                  <Match
+                                    when={event._source.event_type === "alert"}
+                                  >
+                                    <AlertDescription event={event} />
+                                  </Match>
+                                </Switch>
 
-                                  <Show when={showArchiveButton(event)}>
-                                    <button
-                                      type="button"
-                                      class="btn btn-secondary float-end"
-                                      style={{ "margin-top": "4px" }}
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        archive(i());
-                                      }}
-                                    >
-                                      Archive
-                                    </button>
-                                  </Show>
-                                </td>
-                              </tr>
-                            </>
-                          );
-                        }}
-                      </For>
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </Transition>
+                                <Show when={showArchiveButton(event)}>
+                                  <button
+                                    type="button"
+                                    class="btn btn-secondary float-end"
+                                    style={{ "margin-top": "4px" }}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      archive(i());
+                                    }}
+                                  >
+                                    Archive
+                                  </button>
+                                </Show>
+                              </td>
+                            </tr>
+                          </>
+                        );
+                      }}
+                    </For>
+                  </tbody>
+                </table>
+              </div>
+            </Show>
           </div>
         </div>
       </div>
