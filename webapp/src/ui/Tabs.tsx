@@ -1,0 +1,118 @@
+// SPDX-FileCopyrightText: (C) 2026 Jason Ish <jason@codemonkey.net>
+// SPDX-License-Identifier: MIT
+
+import {
+  children,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  For,
+  JSX,
+} from "solid-js";
+
+export interface TabProps {
+  eventKey: string;
+  title: JSX.Element;
+  children?: JSX.Element;
+}
+
+// Describes one tab to the enclosing <Tabs>, which renders both the tab
+// button and the pane. It renders nothing on its own.
+export function Tab(props: TabProps): JSX.Element {
+  return props as unknown as JSX.Element;
+}
+
+const KEY_STEPS: { [key: string]: number } = {
+  ArrowLeft: -1,
+  ArrowUp: -1,
+  ArrowRight: 1,
+  ArrowDown: 1,
+};
+
+// Bootstrap tabs: a .nav-tabs list followed by the .tab-content panes.
+// Every pane stays mounted; only the active one is displayed.
+//
+// The children must be <Tab> elements, directly or through <For> and
+// <Show>. Pass `activeKey` and `onSelect` to control the selection, or
+// leave `activeKey` out to let the component keep it, starting from
+// `defaultActiveKey` or the first tab.
+export function Tabs(props: {
+  activeKey?: string;
+  defaultActiveKey?: string;
+  onSelect?: (key: string) => void;
+  children?: JSX.Element;
+}) {
+  const id = createUniqueId();
+  const resolved = children(() => props.children);
+  const tabs = createMemo(() => resolved.toArray() as unknown as TabProps[]);
+  // The user's choice, used when `activeKey` is not given.
+  const [selected, setSelected] = createSignal<string>();
+
+  const activeKey = () =>
+    props.activeKey ??
+    selected() ??
+    props.defaultActiveKey ??
+    tabs()[0]?.eventKey;
+  const isActive = (tab: TabProps) => activeKey() === tab.eventKey;
+  const tabId = (key: string) => `${id}-tab-${key}`;
+  const paneId = (key: string) => `${id}-pane-${key}`;
+
+  const select = (key: string) => {
+    setSelected(key);
+    props.onSelect?.(key);
+  };
+
+  // The arrow keys move between the tabs, wrapping at the ends. Only
+  // the active tab is in the tab order.
+  const onKeyDown = (event: KeyboardEvent) => {
+    const step = KEY_STEPS[event.key];
+    const keys = tabs().map((tab) => tab.eventKey);
+    if (!step || keys.length === 0) {
+      return;
+    }
+    const current = keys.indexOf(activeKey() ?? "");
+    const next = keys[(current + step + keys.length) % keys.length];
+    event.preventDefault();
+    select(next);
+    document.getElementById(tabId(next))?.focus();
+  };
+
+  return (
+    <>
+      <ul class="nav nav-tabs" role="tablist" onKeyDown={onKeyDown}>
+        <For each={tabs()}>
+          {(tab) => (
+            <li class="nav-item" role="presentation">
+              <button
+                type="button"
+                role="tab"
+                id={tabId(tab.eventKey)}
+                class={isActive(tab) ? "nav-link active" : "nav-link"}
+                aria-controls={paneId(tab.eventKey)}
+                aria-selected={isActive(tab) ? "true" : undefined}
+                tabindex={isActive(tab) ? undefined : -1}
+                onClick={() => select(tab.eventKey)}
+              >
+                {tab.title}
+              </button>
+            </li>
+          )}
+        </For>
+      </ul>
+      <div class="tab-content">
+        <For each={tabs()}>
+          {(tab) => (
+            <div
+              role="tabpanel"
+              id={paneId(tab.eventKey)}
+              class={isActive(tab) ? "tab-pane active" : "tab-pane"}
+              aria-labelledby={tabId(tab.eventKey)}
+            >
+              {tab.children}
+            </div>
+          )}
+        </For>
+      </div>
+    </>
+  );
+}

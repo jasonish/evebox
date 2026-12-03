@@ -7,3 +7,28 @@
 .fade-exit-to {
   opacity: 0;
 }
+
+// Enter-only replacement for <Transition name="fade">: the element
+// fades in when it is inserted, or when it changes from display: none,
+// and is removed without a transition. Needs no script.
+@keyframes app-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.app-fade-in {
+  animation: app-fade-in 0.5s;
+}
+
+// The same at the speed of Bootstrap's own .fade transition.
+.app-fade-in-fast {
+  animation: app-fade-in 0.15s linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-fade-in,
+  .app-fade-in-fast {
+    animation: none;
+  }
+}
