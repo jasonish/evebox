@@ -194,7 +194,7 @@ export function TimestampCell(props: {
       <br />
       <span class={"small"}>{timestamp().fromNow()}</span>{" "}
       <Show when={props.addFilter}>
-        <span class="dropdown" onclick={(e) => e.stopPropagation()}>
+        <span class="dropdown" onClick={(e) => e.stopPropagation()}>
           <span data-bs-toggle="dropdown">
             <BiFilter />
           </span>
@@ -355,7 +355,7 @@ function autoArchiveMenuEntries(
         <a
           class="dropdown-item"
           href=""
-          onclick={(e) => autoArchive(e, { signature_id })}
+          onClick={(e) => autoArchive(e, { signature_id })}
         >
           Auto-archive SID {signature_id}
         </a>
@@ -369,7 +369,7 @@ function autoArchiveMenuEntries(
         <a
           class="dropdown-item"
           href=""
-          onclick={(e) => autoArchive(e, { signature_id, src_ip, dest_ip })}
+          onClick={(e) => autoArchive(e, { signature_id, src_ip, dest_ip })}
         >
           Auto-archive SID {signature_id} when from {src_ip} to {dest_ip}
         </a>
@@ -384,7 +384,7 @@ function autoArchiveMenuEntries(
           <a
             class="dropdown-item"
             href=""
-            onclick={(e) =>
+            onClick={(e) =>
               autoArchive(e, { signature_id, src_ip, dest_ip, sensor })
             }
           >
@@ -401,7 +401,7 @@ function autoArchiveMenuEntries(
           <a
             class="dropdown-item"
             href=""
-            onclick={(e) => autoArchive(e, { signature_id, sensor })}
+            onClick={(e) => autoArchive(e, { signature_id, sensor })}
           >
             Auto-archive SID {signature_id} from sensor {sensor}
           </a>
@@ -426,7 +426,7 @@ function autoArchiveMenuEntries(
           <a
             class="dropdown-item"
             href=""
-            onclick={(e) =>
+            onClick={(e) =>
               autoArchive(e, { signature_id, dns_rrname: rrname })
             }
           >
@@ -446,7 +446,7 @@ function autoArchiveMenuEntries(
           <a
             class="dropdown-item"
             href=""
-            onclick={(e) => autoArchive(e, { signature_id, mac })}
+            onClick={(e) => autoArchive(e, { signature_id, mac })}
           >
             Auto-archive SID {signature_id} for Ethernet address {mac}
           </a>
@@ -460,7 +460,7 @@ function autoArchiveMenuEntries(
             <a
               class="dropdown-item"
               href=""
-              onclick={(e) =>
+              onClick={(e) =>
                 autoArchive(e, { signature_id, mac, sensor: macSensor })
               }
             >
@@ -481,7 +481,7 @@ function autoArchiveMenuEntries(
           <a
             class="dropdown-item"
             href=""
-            onclick={(e) => autoArchive(e, { signature_id, tls_sni })}
+            onClick={(e) => autoArchive(e, { signature_id, tls_sni })}
           >
             Auto-archive SID {signature_id} with TLS SNI {tls_sni}
           </a>

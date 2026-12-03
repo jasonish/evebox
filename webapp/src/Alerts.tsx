@@ -854,22 +854,22 @@ export function Alerts() {
           <div class="col d-flex flex-wrap align-items-center gap-2">
             <RefreshButton loading={isLoading()} refresh={refresh} />
             <Show when={visibleEvents().length > 0 && !isAllSelected()}>
-              <button class={"btn btn-secondary"} onclick={selectAll}>
+              <button class={"btn btn-secondary"} onClick={selectAll}>
                 Select All
               </button>
             </Show>
             <Show when={isAllSelected()}>
-              <button class={"btn btn-secondary"} onclick={unselectAll}>
+              <button class={"btn btn-secondary"} onClick={unselectAll}>
                 Unselect All
               </button>
             </Show>
             <Show when={getSelectedIndexes().length > 0}>
-              <button class={"btn btn-secondary"} onclick={archiveSelected}>
+              <button class={"btn btn-secondary"} onClick={archiveSelected}>
                 Archive
               </button>
             </Show>
             <Show when={getSelectedIndexes().length > 0}>
-              <button class={"btn btn-secondary"} onclick={escalateSelected}>
+              <button class={"btn btn-secondary"} onClick={escalateSelected}>
                 Escalate
               </button>
             </Show>
@@ -898,7 +898,7 @@ export function Alerts() {
                 name="filter"
                 placeholder="Search..."
                 value={searchParams.q || ""}
-                onkeydown={(e) => {
+                onKeyDown={(e) => {
                   if (
                     e.code === "Escape" ||
                     e.key === "Escape" ||
@@ -915,7 +915,7 @@ export function Alerts() {
               <button
                 class="btn btn-secondary"
                 type="button"
-                onclick={clearFilter}
+                onClick={clearFilter}
               >
                 Clear
               </button>
@@ -956,7 +956,7 @@ export function Alerts() {
                         ref={toggleSelectAllRef}
                         type={"checkbox"}
                         class="form-check-input"
-                        onchange={(e) => {
+                        onChange={(e) => {
                           e.preventDefault();
                           toggleSelectAll();
                         }}
@@ -980,14 +980,14 @@ export function Alerts() {
                       onclick={updateSort}
                     />
                     <th class="app-col-address" style={"cursor: pointer"}>
-                      <span onclick={() => updateSort("source")}>
+                      <span onClick={() => updateSort("source")}>
                         Src{" "}
                         <Show when={getSortBy() === "source"}>
                           <SortCaret order={getSortOrder()}></SortCaret>
                         </Show>
                       </span>
                       /{" "}
-                      <span onclick={() => updateSort("dest")}>
+                      <span onClick={() => updateSort("dest")}>
                         Dst
                         <Show when={getSortBy() === "dest"}>
                           <SortCaret order={getSortOrder()}></SortCaret>
@@ -1019,7 +1019,7 @@ export function Alerts() {
                               "table-danger": severity === 1,
                               "event-row": true,
                             }}
-                            onclick={() => {
+                            onClick={() => {
                               setCursor(i);
                               navigateToEvent(event);
                             }}
@@ -1029,17 +1029,17 @@ export function Alerts() {
                                 <BiCaretRightFill />
                               </Show>
                             </td>
-                            <td onclick={(e) => e.stopPropagation()}>
+                            <td onClick={(e) => e.stopPropagation()}>
                               <input
                                 type={"checkbox"}
                                 checked={event.__private?.selected}
                                 class={"form-check-input"}
                                 style={"margin-top: 7px;"}
-                                onchange={() => toggleSelected(i())}
+                                onChange={() => toggleSelected(i())}
                               />
                             </td>
                             <td
-                              onclick={(e) => {
+                              onClick={(e) => {
                                 e.stopPropagation();
                                 escalate(i());
                               }}
@@ -1110,7 +1110,7 @@ export function Alerts() {
                               </span>
                             </td>
                             <td
-                              onclick={(e) => {
+                              onClick={(e) => {
                                 e.stopPropagation();
                               }}
                             >
@@ -1122,7 +1122,7 @@ export function Alerts() {
                                 <Show when={!eventIsArchived(event)}>
                                   <button
                                     class="btn btn-secondary"
-                                    onclick={() => {
+                                    onClick={() => {
                                       archiveByRelIndex(i());
                                     }}
                                   >
@@ -1133,7 +1133,7 @@ export function Alerts() {
                                 <Show when={!eventIsArchived(event)}>
                                   <button
                                     class="btn btn-secondary"
-                                    onclick={() => escalateArchive(i())}
+                                    onClick={() => escalateArchive(i())}
                                   >
                                     <BiArchive />
                                     <BiStar
@@ -1157,7 +1157,7 @@ export function Alerts() {
                                     <a
                                       href="#"
                                       class="dropdown-item"
-                                      onclick={(e) => {
+                                      onClick={(e) => {
                                         e.preventDefault();
                                         e.stopPropagation();
                                         escalateArchive(i());
@@ -1171,7 +1171,7 @@ export function Alerts() {
                                     <a
                                       href="#"
                                       class="dropdown-item"
-                                      onclick={(e) => {
+                                      onClick={(e) => {
                                         e.preventDefault();
                                         e.stopPropagation();
                                         selectBySignatureId(alert.signature_id);
@@ -1185,7 +1185,7 @@ export function Alerts() {
                                     <a
                                       class="dropdown-item"
                                       href="#"
-                                      onclick={(e) => {
+                                      onClick={(e) => {
                                         e.preventDefault();
                                         e.stopPropagation();
                                         filterForSignatureId(
@@ -1200,7 +1200,7 @@ export function Alerts() {
                                     <a
                                       class="dropdown-item"
                                       href="#"
-                                      onclick={(e) => {
+                                      onClick={(e) => {
                                         e.preventDefault();
                                         e.stopPropagation();
                                         filterOutSignatureId(
@@ -1215,7 +1215,7 @@ export function Alerts() {
                                     <a
                                       class="dropdown-item"
                                       href="#"
-                                      onclick={(e) => {
+                                      onClick={(e) => {
                                         e.preventDefault();
                                         e.stopPropagation();
                                         addFilter(
@@ -1232,7 +1232,7 @@ export function Alerts() {
                                     <a
                                       class="dropdown-item"
                                       href="#"
-                                      onclick={(e) => {
+                                      onClick={(e) => {
                                         e.preventDefault();
                                         e.stopPropagation();
                                         addFilter(
@@ -1250,7 +1250,7 @@ export function Alerts() {
                                       <a
                                         class="dropdown-item"
                                         href="#"
-                                        onclick={(e) => {
+                                        onClick={(e) => {
                                           e.preventDefault();
                                           e.stopPropagation();
                                           addFilter(
@@ -1267,7 +1267,7 @@ export function Alerts() {
                                       <a
                                         class="dropdown-item"
                                         href="#"
-                                        onclick={(e) => {
+                                        onClick={(e) => {
                                           e.preventDefault();
                                           e.stopPropagation();
                                           addFilter(
@@ -1455,7 +1455,7 @@ function PagerRow(props: {
               <button
                 type="button"
                 class="btn btn-secondary"
-                onclick={() => props.setOffset(0)}
+                onClick={() => props.setOffset(0)}
                 disabled={props.offset === 0}
               >
                 Newest
@@ -1464,7 +1464,7 @@ function PagerRow(props: {
                 type="button"
                 class="btn btn-secondary"
                 disabled={first() === 1}
-                onclick={() => props.setOffset(props.offset - getRowCount())}
+                onClick={() => props.setOffset(props.offset - getRowCount())}
               >
                 Newer
               </button>
@@ -1472,7 +1472,7 @@ function PagerRow(props: {
                 type="button"
                 class="btn btn-secondary"
                 disabled={props.offset + getRowCount() > props.events.length}
-                onclick={gotoOlder}
+                onClick={gotoOlder}
               >
                 Older
               </button>
@@ -1480,7 +1480,7 @@ function PagerRow(props: {
                 type="button"
                 class="btn btn-secondary"
                 disabled={last() == props.events.length}
-                onclick={gotoOldest}
+                onClick={gotoOldest}
               >
                 Oldest
               </button>
@@ -1517,7 +1517,7 @@ function SortHeader(props: {
     <>
       <th
         class={props.class}
-        onclick={() => props.onclick(props.key)}
+        onClick={() => props.onclick(props.key)}
         style={"cursor: pointer;"}
       >
         {props.title}

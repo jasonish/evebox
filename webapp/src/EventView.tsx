@@ -1582,7 +1582,7 @@ export function EventView() {
                     >
                       <a
                         href={""}
-                        onclick={(e) => {
+                        onClick={(e) => {
                           e.preventDefault();
                           copyRawJson();
                         }}
@@ -1593,7 +1593,7 @@ export function EventView() {
                     </Show>
                     <a
                       href={""}
-                      onclick={(e) => {
+                      onClick={(e) => {
                         e.preventDefault();
                         selectRawJson();
                       }}
@@ -2201,7 +2201,7 @@ function StatsCard(props: { stats: { [key: string]: any } }) {
             type="text"
             class="form-control"
             placeholder="Filter..."
-            oninput={(e) => {
+            onInput={(e) => {
               setFilter(e.target.value);
             }}
           />
