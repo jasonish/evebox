@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: (C) 2026 Jason Ish <jason@codemonkey.net>
 // SPDX-License-Identifier: MIT
 
-import { A } from "@solidjs/router";
 import { JSX, Show } from "solid-js";
 import { Top } from "../../Top";
 import { distributionName, serverConfig } from "../../config";
+import { NavLink } from "../../ui/Link";
 
 // Shared frame for the admin pages: the top navbar plus a sidebar
 // navigating between the admin sections, with the active section
@@ -45,14 +45,9 @@ export function AdminLayout(props: { children?: JSX.Element }) {
 function AdminNavLink(props: { href: string; label: string; end?: boolean }) {
   return (
     <li class="nav-item">
-      <A
-        href={props.href}
-        end={props.end}
-        class="nav-link"
-        activeClass="active"
-      >
+      <NavLink href={props.href} end={props.end} class="nav-link">
         {props.label}
-      </A>
+      </NavLink>
     </li>
   );
 }
