@@ -1068,22 +1068,32 @@ export namespace API {
         resolve();
         return;
       }
-      const query = new URLSearchParams(Object.entries(params));
-      const es = new EventSource(`api/sse/agg?${query}`);
-      const close = () => {
-        es.close();
-        signal.removeEventListener("abort", close);
+      let es: EventSource | undefined;
+      let finished = false;
+      const finish = () => {
+        if (finished) return;
+        finished = true;
+        es?.close();
+        signal.removeEventListener("abort", finish);
         resolve();
-      };
-      signal.addEventListener("abort", close);
-      es.onmessage = (e) => {
-        if (!signal.aborted) onData(JSON.parse(e.data));
-      };
-      es.onerror = () => {
-        // EventSource also reports the server closing a completed stream here.
-        close();
         if (!signal.aborted) onData(null);
       };
+
+      try {
+        const query = new URLSearchParams(Object.entries(params));
+        es = new EventSource(`api/sse/agg?${query}`);
+        signal.addEventListener("abort", finish);
+        es.onmessage = (e) => {
+          if (!finished) onData(JSON.parse(e.data));
+        };
+        // EventSource also reports the server closing a completed stream here.
+        es.onerror = finish;
+        if (signal.aborted) finish();
+      } catch (error) {
+        if (!signal.aborted)
+          console.error("Could not start SSE aggregation", error);
+        finish();
+      }
     });
   }
 

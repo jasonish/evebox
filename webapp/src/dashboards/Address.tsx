@@ -103,6 +103,7 @@ export function Address() {
 
   onCleanup(sse.cancelAllSse);
 
+  // forceRefresh must return nothing: Solid 2 treats an effect's return as cleanup.
   createEffect(on([TIME_RANGE, () => params.address], forceRefresh));
 
   function forceRefresh() {

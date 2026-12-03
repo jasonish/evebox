@@ -122,6 +122,7 @@ export function Overview() {
 
   onCleanup(sse.cancelAllSse);
 
+  // refresh must return nothing: Solid 2 treats an effect's return as cleanup.
   createEffect(
     on(
       [

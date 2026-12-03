@@ -73,6 +73,7 @@ export function SshDashboard() {
 
   onCleanup(sse.cancelAllSse);
 
+  // refresh must return nothing: Solid 2 treats an effect's return as cleanup.
   createEffect(
     on([TIME_RANGE, () => searchParams.sensor, () => searchParams.q], refresh),
   );
