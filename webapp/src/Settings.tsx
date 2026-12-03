@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: (C) 2023 Jason Ish <jason@codemonkey.net>
 // SPDX-License-Identifier: MIT
 
-import { Alert, Container } from "solid-bootstrap";
 import { Top } from "./Top";
 import {
   currentThemeName,
@@ -18,6 +17,7 @@ import {
 import * as bootstrap from "bootstrap";
 import { createEffect } from "solid-js";
 import { BiQuestionCircle } from "./icons";
+import "./ui/bootstrap";
 
 export function Settings() {
   createEffect(() => {
@@ -36,14 +36,14 @@ export function Settings() {
   return (
     <>
       <Top />
-      <Container class={"mt-2"}>
+      <div class="container mt-2">
         <div class="row">
           <div class="col"></div>
           <div class="col-sm-12 col-md-8 col-lg-6">
-            <Alert variant={"info"}>
+            <div class="alert alert-info" role="alert">
               Note: Settings are stored client side and will not be reflected on
               other computers or in other browsers.
-            </Alert>
+            </div>
           </div>
           <div class="col"></div>
         </div>
@@ -229,7 +229,7 @@ export function Settings() {
           </div>
           <div class="col"></div>
         </div>
-      </Container>
+      </div>
     </>
   );
 }

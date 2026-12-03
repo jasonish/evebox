@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: (C) 2023 Jason Ish <jason@codemonkey.net>
 // SPDX-License-Identifier: MIT
 
-import { Alert, Button, Col, Container, Form, Row } from "solid-bootstrap";
 import {
   createEffect,
   createResource,
@@ -14,6 +13,7 @@ import { useNavigate, useSearchParams } from "@solidjs/router";
 import { LoginOptions } from "./api";
 import * as API from "./api";
 import { SET_IS_AUTHENTICATED } from "./global";
+import "./ui/bootstrap";
 
 async function getLoginOptions(): Promise<LoginOptions> {
   let response = await fetch("api/login", {
@@ -69,64 +69,74 @@ export const Login = () => {
 
   return (
     <>
-      <Container class={"mt-5"}>
-        <Row>
-          <Col></Col>
+      <div class="container mt-5">
+        <div class="row">
+          <div class="col" />
 
-          <Col xs={12} md={8} lg={6}>
+          <div class="col-12 col-md-8 col-lg-6">
             <Show when={error()}>
-              <Alert dismissible variant={"danger"}>
+              <div
+                class="alert alert-danger alert-dismissible fade show"
+                role="alert"
+              >
+                <button
+                  type="button"
+                  class="btn-close"
+                  data-bs-dismiss="alert"
+                  aria-label="Close alert"
+                />
                 Login Failed
-              </Alert>
+              </div>
             </Show>
 
             <div class={"card"}>
               <div class={"card-body"}>
                 <Suspense>
                   {loginOptions() && (
-                    <Form onsubmit={doLogin}>
-                      <Form.Group>
-                        <Form.Label>Username:</Form.Label>
-                        <Form.Control
-                          type={"text"}
-                          spellcheck={false}
-                          oninput={(e) =>
+                    <form onSubmit={doLogin}>
+                      <div>
+                        <label class="form-label">Username:</label>
+                        <input
+                          type="text"
+                          class="form-control"
+                          spellcheck="false"
+                          onInput={(e) =>
                             setLoginForm("username", e.currentTarget.value)
                           }
-                          placeholder={"Username..."}
+                          placeholder="Username..."
                         />
-                      </Form.Group>
+                      </div>
 
-                      <Form.Group class={"mt-3"}>
-                        <Form.Label>Password:</Form.Label>
-                        <Form.Control
-                          oninput={(e) =>
+                      <div class="mt-3">
+                        <label class="form-label">Password:</label>
+                        <input
+                          type="password"
+                          class="form-control"
+                          onInput={(e) =>
                             setLoginForm("password", e.currentTarget.value)
                           }
-                          type={"password"}
-                          placeholder={"Password..."}
+                          placeholder="Password..."
                         />
-                      </Form.Group>
+                      </div>
 
-                      <div class={"d-grid mt-3"}>
-                        <Button
-                          class={""}
-                          variant={"primary"}
-                          type={"submit"}
+                      <div class="d-grid mt-3">
+                        <button
+                          type="submit"
+                          class="btn btn-primary"
                           disabled={!isValid()}
                         >
                           Login
-                        </Button>
+                        </button>
                       </div>
-                    </Form>
+                    </form>
                   )}
                 </Suspense>
               </div>
             </div>
-          </Col>
-          <Col></Col>
-        </Row>
-      </Container>
+          </div>
+          <div class="col" />
+        </div>
+      </div>
     </>
   );
 };

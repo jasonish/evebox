@@ -5,6 +5,7 @@ import { For, JSXElement, Show, onMount } from "solid-js";
 import { SearchLink } from "../common/SearchLink";
 import { BiInfoCircle } from "../icons";
 import { Tooltip } from "bootstrap";
+import "../ui/bootstrap";
 
 // Creates a table where the first column is a count, and the second
 // column is value.

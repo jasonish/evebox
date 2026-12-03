@@ -3,7 +3,6 @@
 
 import { createEffect, createSignal, For, Show } from "solid-js";
 import { API } from "../api";
-import { Button, Spinner } from "solid-bootstrap";
 import { serverConfig } from "../config";
 
 export function SensorSelect(props: {
@@ -41,16 +40,14 @@ export function SensorSelect(props: {
       <Show
         when={!loading()}
         fallback={
-          <Button variant={"outline-secondary"} disabled>
+          <button type="button" class="btn btn-outline-secondary" disabled>
             {"Loading "}
-            <Spinner
-              as="span"
-              animation="grow"
-              size="sm"
+            <span
+              class="spinner-grow spinner-grow-sm"
               role="status"
               aria-hidden="true"
             />
-          </Button>
+          </button>
         }
       >
         <select class="form-select" onchange={setSensor}>

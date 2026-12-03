@@ -1,9 +1,16 @@
 // SPDX-FileCopyrightText: (C) 2023 Jason Ish <jason@codemonkey.net>
 // SPDX-License-Identifier: MIT
 
-import { Container, Dropdown, Nav, Navbar, NavDropdown } from "solid-bootstrap";
 import { A, useNavigate, useSearchParams } from "@solidjs/router";
-import { createEffect, createSignal, For, onMount, Show } from "solid-js";
+import {
+  createEffect,
+  createSignal,
+  For,
+  onCleanup,
+  onMount,
+  Show,
+} from "solid-js";
+import { Collapse } from "bootstrap";
 
 import { tinykeys } from "tinykeys";
 import { BiGear, BiThreeDots } from "./icons";
@@ -13,6 +20,8 @@ import * as api from "./api";
 import { GIT_REV } from "./gitrev";
 import { serverConfig } from "./config";
 import { IS_AUTHENTICATED } from "./global";
+import { hashHref } from "./ui/Link";
+import "./ui/bootstrap";
 
 export const [showHelp, setShowHelp] = createSignal(false);
 export const openHelp = () => setShowHelp(true);
@@ -120,9 +129,23 @@ export function Top(props: {
       )
     : TIME_RANGE_OPTIONS;
 
-  // Control the state of the tool dropdown here to get around a SolidJS router issue where click on the active route
-  // in the dropdown will not cause the dropdown to close.
-  let [toolDropDownOpen, setToolDropDownOpen] = createSignal(false);
+  let collapseElement!: HTMLDivElement;
+  onCleanup(() => {
+    const instance = Collapse.getInstance(collapseElement);
+    if (!instance) return;
+    if (collapseElement.classList.contains("collapsing")) {
+      // Bootstrap still needs the instance in its queued transition callback.
+      collapseElement.addEventListener(
+        "transitionend",
+        () => instance.dispose(),
+        {
+          once: true,
+        },
+      );
+    } else {
+      instance.dispose();
+    }
+  });
 
   _SET_TIME_RANGE(getInitialTimeRange());
 
@@ -201,165 +224,197 @@ export function Top(props: {
   return (
     <>
       <HelpModal />
-      <Navbar collapseOnSelect expand="lg" class="bg-body-tertiary">
-        <Container fluid>
-          <Navbar.Brand href="/">{brand}</Navbar.Brand>
-          <Navbar.Toggle />
-          <Navbar.Collapse id="responsive-navbar-nav">
-            <Nav class="me-auto">
-              <Nav.Item>
-                <A href={"/inbox"} class={"nav-link"}>
+      <nav class="navbar navbar-expand-lg bg-body-tertiary">
+        <div class="container-fluid">
+          <a class="navbar-brand" href={hashHref("/")}>
+            {brand}
+          </a>
+          <button
+            type="button"
+            class="navbar-toggler collapsed"
+            data-bs-toggle="collapse"
+            data-bs-target="#responsive-navbar-nav"
+            aria-controls="responsive-navbar-nav"
+            aria-expanded="false"
+            aria-label="Toggle navigation"
+          >
+            <span class="navbar-toggler-icon" />
+          </button>
+          <div
+            class="collapse navbar-collapse"
+            id="responsive-navbar-nav"
+            ref={collapseElement}
+          >
+            <div class="navbar-nav me-auto">
+              <div class="nav-item">
+                <A href="/inbox" class="nav-link">
                   Inbox
                 </A>
-              </Nav.Item>
-              <Nav.Item>
-                <A href={"/escalated"} class={"nav-link"}>
+              </div>
+              <div class="nav-item">
+                <A href="/escalated" class="nav-link">
                   Escalated
                 </A>
-              </Nav.Item>
-              <Nav.Item>
-                <A href={"/alerts"} class={"nav-link"}>
+              </div>
+              <div class="nav-item">
+                <A href="/alerts" class="nav-link">
                   Alerts
                 </A>
-              </Nav.Item>
-              <Nav.Item>
-                <A href={"/stats"} class={"nav-link"}>
+              </div>
+              <div class="nav-item">
+                <A href="/stats" class="nav-link">
                   Stats
                 </A>
-              </Nav.Item>
-              <Nav.Item>
-                <A href={"/events"} class={"nav-link"}>
+              </div>
+              <div class="nav-item">
+                <A href="/events" class="nav-link">
                   Events
                 </A>
-              </Nav.Item>
-              <NavDropdown
-                title="Dashboards"
-                active={location.pathname.startsWith("/dashboards")}
-              >
-                <A href={"/dashboards/overview"} class={"dropdown-item"}>
-                  Overview
-                </A>
-                <A href={"/dashboards/alerts"} class={"dropdown-item"}>
-                  Alerts
-                </A>
-                <A href={"/dashboards/dhcp"} class={"dropdown-item"}>
-                  DHCP
-                </A>
-                <A href={"/dashboards/dns"} class={"dropdown-item"}>
-                  DNS
-                </A>
-                <A href={"/dashboards/http"} class={"dropdown-item"}>
-                  HTTP
-                </A>
-                <A href={"/dashboards/ssh"} class={"dropdown-item"}>
-                  SSH
-                </A>
-                <A href={"/dashboards/tls"} class={"dropdown-item"}>
-                  TLS
-                </A>
-                <A href={"/dashboards/anomalies"} class={"dropdown-item"}>
-                  Anomalies
-                </A>
-              </NavDropdown>
-              {
-                // Unlabelled menu for views that don't warrant their own
-                // top level item.
-              }
-              <NavDropdown
-                class="app-nav-more"
-                title={<BiThreeDots />}
-                active={
-                  location.pathname.startsWith("/live") ||
-                  location.pathname.startsWith("/top")
-                }
-              >
-                <Show when={serverConfig()?.mode !== "oneshot"}>
-                  <A href={"/live"} class={"dropdown-item"}>
-                    Live
+              </div>
+              <div class="nav-item dropdown">
+                <button
+                  type="button"
+                  class="nav-link dropdown-toggle"
+                  data-bs-toggle="dropdown"
+                  aria-expanded="false"
+                >
+                  Dashboards
+                </button>
+                <div class="dropdown-menu">
+                  <A href="/dashboards/overview" class="dropdown-item">
+                    Overview
                   </A>
-                  <A href={"/top"} class={"dropdown-item"}>
-                    Top
+                  <A href="/dashboards/alerts" class="dropdown-item">
+                    Alerts
                   </A>
-                </Show>
-              </NavDropdown>
-            </Nav>
-            <Nav>
+                  <A href="/dashboards/dhcp" class="dropdown-item">
+                    DHCP
+                  </A>
+                  <A href="/dashboards/dns" class="dropdown-item">
+                    DNS
+                  </A>
+                  <A href="/dashboards/http" class="dropdown-item">
+                    HTTP
+                  </A>
+                  <A href="/dashboards/ssh" class="dropdown-item">
+                    SSH
+                  </A>
+                  <A href="/dashboards/tls" class="dropdown-item">
+                    TLS
+                  </A>
+                  <A href="/dashboards/anomalies" class="dropdown-item">
+                    Anomalies
+                  </A>
+                </div>
+              </div>
+              {/* Unlabelled menu for views that don't warrant their own top-level item. */}
+              <div class="nav-item dropdown app-nav-more">
+                <button
+                  type="button"
+                  class="nav-link dropdown-toggle"
+                  data-bs-toggle="dropdown"
+                  aria-expanded="false"
+                >
+                  <BiThreeDots />
+                </button>
+                <div class="dropdown-menu">
+                  <Show when={serverConfig()?.mode !== "oneshot"}>
+                    <A href="/live" class="dropdown-item">
+                      Live
+                    </A>
+                    <A href="/top" class="dropdown-item">
+                      Top
+                    </A>
+                  </Show>
+                </div>
+              </div>
+            </div>
+            <div class="navbar-nav">
               <Show
                 when={SERVER_REVISION() != null && SERVER_REVISION() != GIT_REV}
               >
-                <Nav.Item>
+                <div class="nav-item">
                   <button
-                    type={"button"}
-                    class={"btn btn-danger me-2"}
+                    type="button"
+                    class="btn btn-danger me-2"
                     onclick={() => window.location.reload()}
                   >
                     Reload Required
                   </button>
-                </Nav.Item>
+                </div>
               </Show>
               <Show when={!props.disableRange}>
-                <Nav.Item>
-                  {
-                    // A dropdown is used here instead of a traditional select as it allows us to drop it down
-                    // with a keyboard shortcut.
-                  }
-                  <Dropdown>
-                    <Dropdown.Toggle
-                      id={"time-range-dropdown"}
-                      variant="outline-secondary"
-                      style={"width: 9em;"}
-                    ></Dropdown.Toggle>
-                    <Dropdown.Menu>
+                <div class="nav-item">
+                  {/* A dropdown can be opened with a keyboard shortcut. */}
+                  <div class="dropdown">
+                    <button
+                      type="button"
+                      class="btn btn-outline-secondary dropdown-toggle"
+                      id="time-range-dropdown"
+                      style={{ width: "9em" }}
+                      data-bs-toggle="dropdown"
+                      aria-expanded="false"
+                    />
+                    <div class="dropdown-menu">
                       <For each={timeRangeOptions}>
-                        {(o) => {
-                          return (
-                            <>
-                              <Dropdown.Item
-                                onClick={(e) => {
-                                  SET_TIME_RANGE(o[0] as string);
-                                  e.currentTarget.blur();
-                                }}
-                              >
-                                {o[1]}
-                              </Dropdown.Item>
-                            </>
-                          );
-                        }}
+                        {(o) => (
+                          <button
+                            type="button"
+                            class="dropdown-item"
+                            onClick={(e) => {
+                              SET_TIME_RANGE(o[0] as string);
+                              e.currentTarget.blur();
+                            }}
+                          >
+                            {o[1]}
+                          </button>
+                        )}
                       </For>
-                    </Dropdown.Menu>
-                  </Dropdown>
-                </Nav.Item>
+                    </div>
+                  </div>
+                </div>
               </Show>
-              <Nav.Link onClick={openHelp}>Help</Nav.Link>
-              <NavDropdown
-                title={<BiGear />}
-                align={"end"}
-                show={toolDropDownOpen()}
-                onclick={() => {
-                  setToolDropDownOpen(!toolDropDownOpen());
-                }}
+              <button
+                type="button"
+                class="nav-link text-start"
+                onClick={openHelp}
               >
-                <Show when={serverConfig()?.pcap != null}>
-                  <>
+                Help
+              </button>
+              <div class="nav-item dropdown">
+                <button
+                  type="button"
+                  class="nav-link dropdown-toggle"
+                  data-bs-toggle="dropdown"
+                  aria-expanded="false"
+                >
+                  <BiGear />
+                </button>
+                <div class="dropdown-menu dropdown-menu-end">
+                  <Show when={serverConfig()?.pcap != null}>
                     <A href="/pcap" class="dropdown-item">
                       PCAP
                     </A>
-                    <NavDropdown.Divider />
-                  </>
-                </Show>
-                <A href="/settings" class="dropdown-item">
-                  Settings
-                </A>
-                <A href="/admin" class="dropdown-item">
-                  Admin
-                </A>
-                <Show when={IS_AUTHENTICATED()}>
-                  <a class="dropdown-item" onClick={logout}>
-                    Logout
-                  </a>
-                </Show>
-              </NavDropdown>
-              <Nav.Item>
+                    <hr class="dropdown-divider" />
+                  </Show>
+                  <A href="/settings" class="dropdown-item">
+                    Settings
+                  </A>
+                  <A href="/admin" class="dropdown-item">
+                    Admin
+                  </A>
+                  <Show when={IS_AUTHENTICATED()}>
+                    <button
+                      type="button"
+                      class="dropdown-item"
+                      onClick={logout}
+                    >
+                      Logout
+                    </button>
+                  </Show>
+                </div>
+              </div>
+              <div class="nav-item">
                 <button
                   type="button"
                   class="btn btn-secondary btn-sm"
@@ -367,11 +422,11 @@ export function Top(props: {
                 >
                   {QUEUE_SIZE()}
                 </button>
-              </Nav.Item>
-            </Nav>
-          </Navbar.Collapse>
-        </Container>
-      </Navbar>
+              </div>
+            </div>
+          </div>
+        </div>
+      </nav>
     </>
   );
 }
