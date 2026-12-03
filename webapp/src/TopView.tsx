@@ -23,7 +23,8 @@ import {
   onMount,
   Show,
 } from "solid-js";
-import { A, useSearchParams } from "@solidjs/router";
+import { useSearchParams } from "@solidjs/router";
+import { Link } from "./ui/Link";
 import { SensorSelect } from "./common/SensorSelect";
 import { StatCard } from "./components/StatCard";
 import { LiveFeedNotice } from "./components/LiveFeedNotice";
@@ -795,9 +796,9 @@ function KindCounts<K extends FeedKind>(props: {
 function AddressLink(props: { address?: string }) {
   return (
     <Show when={props.address}>
-      <A target="_blank" href={`/dashboards/address/${props.address}`}>
+      <Link target="_blank" href={`/dashboards/address/${props.address}`}>
         {compressIpv6(props.address!)}
-      </A>
+      </Link>
     </Show>
   );
 }
@@ -957,9 +958,12 @@ function TopList(props: {
                       </SearchLink>
                     }
                   >
-                    <A target="_blank" href={`/dashboards/address/${row.key}`}>
+                    <Link
+                      target="_blank"
+                      href={`/dashboards/address/${row.key}`}
+                    >
                       {compressIpv6(row.key)}
-                    </A>
+                    </Link>
                   </Show>
                   <Show when={row.isNew}>
                     <span class="badge topview-badge ms-2">new</span>
@@ -2482,9 +2486,9 @@ export function TopView() {
             <Panel
               title="Recent Alerts"
               extra={
-                <A target="_blank" href="/live?event_type=alert">
+                <Link target="_blank" href="/live?event_type=alert">
                   open in Live view →
-                </A>
+                </Link>
               }
               table
             >
