@@ -23,6 +23,13 @@ export interface ModalProps {
 // The dialog is rendered at the end of <body>, and it and its children
 // exist only from the moment `show` turns true until the hide
 // transition has finished.
+//
+// The owner may be unmounted while the modal is open: the dialog goes at
+// once and the backdrop fades out. There is one known flaw. If the owner
+// is unmounted in the first 150 ms or so after `show` turned true, while
+// only the backdrop has started to fade in, Bootstrap puts the removed
+// dialog back into <body>, shows it and then hides it. The stale dialog
+// is on screen for about half a second before everything is removed.
 export function Modal(props: ModalProps) {
   const [mounted, setMounted] = createSignal(false);
 
