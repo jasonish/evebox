@@ -3,7 +3,6 @@
 
 import { useLocation, useNavigate, useSearchParams } from "@solidjs/router";
 import { _SET_TIME_RANGE, SET_TIME_RANGE, TIME_RANGE, Top } from "./Top";
-import { Badge, Col, Container, Form, Row } from "solid-bootstrap";
 import {
   batch,
   createEffect,
@@ -48,6 +47,7 @@ import { Logger } from "./util";
 import { SensorSelect } from "./common/SensorSelect";
 import { RefreshButton } from "./common/RefreshButton";
 import * as bootstrap from "bootstrap";
+import "./ui/bootstrap";
 import {
   AddressCell,
   FilterStrip,
@@ -824,11 +824,11 @@ export function Alerts() {
   return (
     <>
       <Top />
-      <Container fluid class={"mt-2 mb-2"}>
+      <div class="container-fluid mt-2 mb-2">
         {/* Debug. */}
         <Show when={localStorage.getItem("DEBUG") !== null}>
-          <Row class={"mt-2 mb-2"}>
-            <Col>
+          <div class="row mt-2 mb-2">
+            <div class="col">
               {JSON.stringify(
                 {
                   "eventStore.events.length": eventStore.events.length,
@@ -842,16 +842,16 @@ export function Alerts() {
                 null,
                 1,
               )}
-            </Col>
-          </Row>
+            </div>
+          </div>
         </Show>
         {/* For mobile detection. */}
         <div style={"height: 0; width: 0"}>
           <span class={"d-none d-sm-block"}></span>
           <span id="small-only" class={"d-block d-sm-none"}></span>
         </div>
-        <Row>
-          <Col class="d-flex flex-wrap align-items-center gap-2">
+        <div class="row">
+          <div class="col d-flex flex-wrap align-items-center gap-2">
             <RefreshButton loading={isLoading()} refresh={refresh} />
             <Show when={visibleEvents().length > 0 && !isAllSelected()}>
               <button class={"btn btn-secondary"} onclick={selectAll}>
@@ -881,11 +881,11 @@ export function Alerts() {
                 }}
               />
             </div>
-          </Col>
-          <Col>
-            <Form
+          </div>
+          <div class="col">
+            <form
               class="input-group"
-              onsubmit={(e) => {
+              onSubmit={(e) => {
                 e.preventDefault();
                 blurInputs();
                 applyFilter(e.currentTarget.filter.value);
@@ -919,9 +919,9 @@ export function Alerts() {
               >
                 Clear
               </button>
-            </Form>
-          </Col>
-        </Row>
+            </form>
+          </div>
+        </div>
 
         {/* Filter strip. */}
         <Show when={filters().length > 0}>
@@ -1315,7 +1315,7 @@ export function Alerts() {
             />
           </div>
         </Show>
-      </Container>
+      </div>
     </>
   );
 }
@@ -1366,7 +1366,7 @@ export function AlertDescription(props: { event: EventWrapper }) {
   return (
     <>
       <Show when={alert.action && alert.action !== "allowed"}>
-        <Badge class={"bg-warning me-1"}>{alert.action.toUpperCase()}</Badge>
+        <span class="badge bg-warning me-1">{alert.action.toUpperCase()}</span>
       </Show>
       {alert.signature}{" "}
       <For each={badges}>
@@ -1435,7 +1435,7 @@ function PagerRow(props: {
   return (
     <>
       <Show when={props.events.length > 0} fallback={<NoEvents />}>
-        <Row>
+        <div class="row">
           <div class={"col-md-6 col-sm-12 mt-2"}>
             Alerts {first()}-{last()} of {props.events.length}
             <Show when={props.timedOut}>
@@ -1486,7 +1486,7 @@ function PagerRow(props: {
               </button>
             </div>
           </div>
-        </Row>
+        </div>
       </Show>
     </>
   );

@@ -9,6 +9,7 @@ import { BiDashCircle, BiFilter, BiPlusCircle } from "./icons";
 import { PREFS } from "./preferences";
 import { API } from "./api";
 import { serverConfig } from "./config";
+import "./ui/bootstrap";
 
 export { CountValueDataTable } from "./components/CountValueDataTable";
 

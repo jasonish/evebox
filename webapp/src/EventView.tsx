@@ -20,18 +20,8 @@ import {
 } from "solid-js";
 import { API, archiveEvent, getEventById, postComment } from "./api";
 import { archiveAggregateAlert } from "./api";
-import {
-  Button,
-  ButtonGroup,
-  Col,
-  Container,
-  Dropdown,
-  Row,
-  Spinner,
-  Tab,
-  Tabs,
-  Toast,
-} from "solid-bootstrap";
+import { Tab, Tabs } from "./ui/Tabs";
+import { Toast } from "./ui/Toast";
 import { prettyPrintJson } from "pretty-print-json";
 import {
   AggregateAlert,
@@ -61,6 +51,7 @@ import { SearchLink } from "./common/SearchLink";
 import * as api from "./api";
 import { FormattedTimestamp, AutoArchiveMenuElements } from "./components";
 import * as bootstrap from "bootstrap";
+import "./ui/bootstrap";
 import { base64ToBytes, prettyHex } from "./fileview/hex";
 
 // A card-header action sized to sit on the header's text line without
@@ -68,8 +59,11 @@ import { base64ToBytes, prettyHex } from "./fileview/hex";
 const CARD_HEADER_BUTTON_STYLE =
   "--bs-btn-padding-y: .075rem; --bs-btn-padding-x: .5rem; --bs-btn-font-size: .8rem;";
 
-const PCAP_BUTTON_STYLE =
-  "--bs-btn-padding-y: .1rem; --bs-btn-padding-x: .2rem; --bs-btn-font-size: .7rem;";
+const PCAP_BUTTON_STYLE = {
+  "--bs-btn-padding-y": ".1rem",
+  "--bs-btn-padding-x": ".2rem",
+  "--bs-btn-font-size": ".7rem",
+};
 
 interface HistoryEntry {
   action: string;
@@ -969,57 +963,66 @@ export function EventView() {
   return (
     <>
       <Top />
-      <Container fluid={true} class={"mb-2"}>
-        <Row>
-          <Col class={"mt-2"}>
-            <Button variant={"secondary"} class={"me-2"} onclick={goBack}>
+      <div class="container-fluid mb-2">
+        <div class="row">
+          <div class="col mt-2">
+            <button
+              type="button"
+              class="btn btn-secondary me-2"
+              onClick={goBack}
+            >
               Back
-            </Button>
+            </button>
             <Show when={event() && event()?._source.event_type === "alert"}>
               <Show when={eventIsArchived(event()!)}>
-                <Button
-                  variant={"outline-secondary"}
+                <button
+                  type="button"
+                  class="btn btn-outline-secondary me-2"
                   disabled={true}
-                  class="me-2"
                 >
                   Archive
-                </Button>
+                </button>
               </Show>
               <Show when={!eventIsArchived(event()!)}>
-                <Button
-                  variant={"secondary"}
-                  onclick={archiveAlert}
-                  class={"me-2"}
+                <button
+                  type="button"
+                  class="btn btn-secondary me-2"
+                  onClick={archiveAlert}
                 >
                   Archive{" "}
                   <Show when={isAggregateAlert()}>
                     ({event()?._metadata?.count})
                   </Show>
-                </Button>
+                </button>
               </Show>
               <Show when={!isEscalated()}>
-                <Button variant={"secondary"} class={"me-2"} onclick={escalate}>
+                <button
+                  type="button"
+                  class="btn btn-secondary me-2"
+                  onClick={escalate}
+                >
                   Escalate
-                </Button>
+                </button>
               </Show>
               <Show when={isEscalated()}>
-                <Button
-                  variant={"secondary"}
-                  class={"me-2"}
-                  onclick={deEscalate}
+                <button
+                  type="button"
+                  class="btn btn-secondary me-2"
+                  onClick={deEscalate}
                 >
                   De-escalate
-                </Button>
+                </button>
               </Show>
             </Show>
             <Show when={serverConfig()?.pcap != null && hasFlowAddresses()}>
               {/* Split button: the primary buffers the fixed-size quick
                   capture; the custom action moves to the streaming page
                   with this event as editable starting context. */}
-              <Dropdown as={ButtonGroup} class={"me-2"}>
-                <Button
-                  variant={"secondary"}
-                  onclick={onPcapClick}
+              <div class="dropdown btn-group me-2" role="group">
+                <button
+                  type="button"
+                  class="btn btn-secondary"
+                  onClick={onPcapClick}
                   disabled={!pcapPending() && !quickPcapAvailable()}
                   title={
                     pcapPending()
@@ -1033,28 +1036,30 @@ export function EventView() {
                       pcapFormatPreference() === "pcapng" ? "PCAPNG" : "PCAP"
                     }
                   >
-                    <Spinner
-                      as="span"
-                      animation="border"
-                      size="sm"
+                    <span
+                      class="spinner-border spinner-border-sm"
                       role="status"
                       aria-hidden="true"
                     />{" "}
                     Cancel fetch…
                   </Show>
-                </Button>
-                <Dropdown.Toggle
-                  split
-                  variant={"secondary"}
-                  id={"pcap-options-dropdown"}
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-secondary dropdown-toggle dropdown-toggle-split"
+                  id="pcap-options-dropdown"
+                  data-bs-toggle="dropdown"
+                  aria-expanded="false"
                   disabled={pcapPending()}
                 >
                   <span class={"visually-hidden"}>PCAP options</span>
-                </Dropdown.Toggle>
-                <Dropdown.Menu>
+                </button>
+                <div class="dropdown-menu">
                   {/* The format the primary button does not download,
                       with the same automatic source routing. */}
-                  <Dropdown.Item
+                  <button
+                    type="button"
+                    class="dropdown-item"
                     disabled={!quickPcapAvailable()}
                     onClick={() => downloadPcap(undefined, otherPcapFormat())}
                   >
@@ -1064,24 +1069,28 @@ export function EventView() {
                     >
                       Download as pcapng (with event details)
                     </Show>
-                  </Dropdown.Item>
-                  <Dropdown.Divider />
+                  </button>
+                  <hr class="dropdown-divider" />
                   {/* Escape hatch: download from a specific source,
                       bypassing the server's routing. */}
                   <For each={pcapSources()}>
                     {(source) => (
-                      <Dropdown.Item onClick={() => downloadPcap(source.name)}>
+                      <button
+                        type="button"
+                        class="dropdown-item"
+                        onClick={() => downloadPcap(source.name)}
+                      >
                         <Show
                           when={source.kind === "agent"}
                           fallback={"Download from EveBox server"}
                         >
                           Download from agent: {source.name}
                         </Show>
-                      </Dropdown.Item>
+                      </button>
                     )}
                   </For>
                   <Show when={pcapSources()?.length}>
-                    <Dropdown.Divider />
+                    <hr class="dropdown-divider" />
                   </Show>
                   <A
                     class={"dropdown-item"}
@@ -1095,10 +1104,10 @@ export function EventView() {
                   >
                     Custom PCAP Download…
                   </A>
-                </Dropdown.Menu>
-              </Dropdown>
+                </div>
+              </div>
             </Show>
-          </Col>
+          </div>
           <div class="col mt-2">
             <Show when={showToolMenu()}>
               <span class="dropdown float-end">
@@ -1120,7 +1129,7 @@ export function EventView() {
               </span>
             </Show>
           </div>
-        </Row>
+        </div>
 
         <Show when={event()}>
           <div
@@ -1146,8 +1155,8 @@ export function EventView() {
             </div>
           </div>
 
-          <Row>
-            <Col class={"mb-2"} lg={12} xl={6}>
+          <div class="row">
+            <div class="col-lg-12 col-xl-6 mb-2">
               <div class="card">
                 <div class="card-header">Event</div>
                 <div class="card-body app-card-body-compact">
@@ -1169,9 +1178,9 @@ export function EventView() {
                   </table>
                 </div>
               </div>
-            </Col>
+            </div>
             <Show when={eventDetails() || srcIpDns() || destIpDns()}>
-              <Col class={"mb-2"} lg={12} xl={6}>
+              <div class="col-lg-12 col-xl-6 mb-2">
                 <Show when={eventDetails()}>
                   <div class="card">
                     <div class="card-header d-flex justify-content-between align-items-center">
@@ -1253,22 +1262,22 @@ export function EventView() {
                     </div>
                   </div>
                 </Show>
-              </Col>
+              </div>
             </Show>
-          </Row>
+          </div>
 
           {/* Rule */}
           <Show when={event()?._source?.alert?.rule}>
-            <Row class={"mb-2"}>
-              <Col>
+            <div class="row mb-2">
+              <div class="col">
                 <div class="card">
                   <div class="card-header">Rule</div>
                   <div class="card-body">
                     <HighlightedRule rule={event()?._source.alert?.rule!} />
                   </div>
                 </div>
-              </Col>
-            </Row>
+              </div>
+            </div>
           </Show>
 
           <FlowEvents event={event()!} />
@@ -1292,8 +1301,8 @@ export function EventView() {
 
           {/* GeoIP */}
           <Show when={geoIp.source || geoIp.destination}>
-            <Row class={"mb-2"}>
-              <Col>
+            <div class="row mb-2">
+              <div class="col">
                 <div class="card">
                   <div class="card-header">GeoIP</div>
                   <div class="card-body p-0">
@@ -1323,8 +1332,8 @@ export function EventView() {
                     </table>
                   </div>
                 </div>
-              </Col>
-            </Row>
+              </div>
+            </div>
           </Show>
 
           <Show when={event() && event()!._source.stats}>
@@ -1332,18 +1341,18 @@ export function EventView() {
           </Show>
 
           {/* Tabbed? */}
-          <Row>
-            <Col class={"mb-2"}>
+          <div class="row">
+            <div class="col mb-2">
               <div class="card">
                 <div class="card-body p-0">
                   <Tabs defaultActiveKey={"All"}>
                     <Tab eventKey="All" title="All">
                       {/* Object Cards */}
-                      <Row>
+                      <div class="row">
                         <For each={[objectColumns.col1, objectColumns.col2]}>
                           {(col) => (
                             <>
-                              <Col class={"col-sm-12 col-md-6"}>
+                              <div class="col col-sm-12 col-md-6">
                                 <For each={col}>
                                   {(o) => (
                                     <>
@@ -1421,11 +1430,11 @@ export function EventView() {
                                     </>
                                   )}
                                 </For>
-                              </Col>
+                              </div>
                             </>
                           )}
                         </For>
-                      </Row>
+                      </div>
                     </Tab>
                     <For each={displayObjects()}>
                       {(t, i) => {
@@ -1485,51 +1494,55 @@ export function EventView() {
                   </Tabs>
                 </div>
               </div>
-            </Col>
-          </Row>
+            </div>
+          </div>
 
           {/* Payload */}
           <Show when={event()?._source.payload}>
-            <Row class={"mb-2"}>
-              <Col>
+            <div class="row mb-2">
+              <div class="col">
                 <Base64BufferCard
                   title={"Payload"}
                   buffer={event()!._source.payload}
                   addOn={
-                    <Button
-                      onclick={() => eventToPcap("payload")}
+                    <button
+                      type="button"
+                      class="btn btn-primary"
+                      onClick={() => eventToPcap("payload")}
                       style={PCAP_BUTTON_STYLE}
                     >
                       PCAP
-                    </Button>
+                    </button>
                   }
                 />
-              </Col>
-            </Row>
+              </div>
+            </div>
           </Show>
 
           {/* Packet */}
           <Show when={event()?._source.packet}>
-            <Row class={"mb-2"}>
-              <Col>
+            <div class="row mb-2">
+              <div class="col">
                 <Base64BufferCard
                   title={"Packet"}
                   buffer={event()!._source.packet}
                   addOn={
-                    <Button
-                      onclick={() => eventToPcap("packet")}
+                    <button
+                      type="button"
+                      class="btn btn-primary"
+                      onClick={() => eventToPcap("packet")}
                       style={PCAP_BUTTON_STYLE}
                     >
                       PCAP
-                    </Button>
+                    </button>
                   }
                 />
-              </Col>
-            </Row>
+              </div>
+            </div>
           </Show>
 
-          <Row>
-            <Col class={"mt-2"} sm={12} xxl={6}>
+          <div class="row">
+            <div class="col-sm-12 col-xxl-6 mt-2">
               <div class="card">
                 <div class="card-header">Event Listing</div>
                 <div class="card-body p-0">
@@ -1553,8 +1566,8 @@ export function EventView() {
                   </table>
                 </div>
               </div>
-            </Col>
-            <Col class={"mt-2"} sm={12} xxl={6}>
+            </div>
+            <div class="col-sm-12 col-xxl-6 mt-2">
               <div class="card">
                 <div class="card-header">
                   JSON
@@ -1597,7 +1610,7 @@ export function EventView() {
                         autohide
                         delay={10000}
                       >
-                        <Toast.Body>JSON copied to clipboard</Toast.Body>
+                        <div class="toast-body">JSON copied to clipboard</div>
                       </Toast>
                     </div>
                   </div>
@@ -1606,14 +1619,14 @@ export function EventView() {
                   <PrettyJson id={"formatted-json"} json={event()} />
                 </div>
               </div>
-            </Col>
-          </Row>
+            </div>
+          </div>
 
           <textarea ref={rawJsonRef} id={"raw-json"} style={"display: none;"}>
             {JSON.stringify(event(), undefined, 4)}
           </textarea>
         </Show>
-      </Container>
+      </div>
     </>
   );
 }
@@ -1714,8 +1727,8 @@ function Base64BufferCard(props: {
         </Show>
       </div>
       <div class="card-body p-2">
-        <Row>
-          <Col md={12} xl={6} class={"pb-2"}>
+        <div class="row">
+          <div class="col-md-12 col-xl-6 pb-2">
             <div class="card">
               <div class="card-body p-2">
                 <pre class="app-break-anywhere app-pre-wrap app-overflow-hidden">
@@ -1723,8 +1736,8 @@ function Base64BufferCard(props: {
                 </pre>
               </div>
             </div>
-          </Col>
-          <Col md={12} xl={6}>
+          </div>
+          <div class="col-md-12 col-xl-6">
             <div class="card">
               <div class="card-body p-2">
                 <table class={"m-0 table table-borderless table-striped"}>
@@ -1747,8 +1760,8 @@ function Base64BufferCard(props: {
                 </table>
               </div>
             </div>
-          </Col>
-        </Row>
+          </div>
+        </div>
       </div>
     </div>
   );
