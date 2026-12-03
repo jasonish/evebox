@@ -5,10 +5,14 @@ import { createStore } from "solid-js/store";
 import { Tag } from "./event";
 import { EventWrapper } from "./types";
 
+// One representative event ID can occur in more than one alert group
+// across indexes. The row key is unique within the loaded list.
+export type AlertRow = EventWrapper & { rowKey: number };
+
 interface EventStore {
-  events: EventWrapper[];
-  selected: Record<string, true | undefined>;
-  active: EventWrapper | null;
+  events: AlertRow[];
+  selected: Record<number, true | undefined>;
+  active: AlertRow | null;
   viewOffset: number;
   viewPath: string | null;
   cursor: number;
@@ -17,7 +21,7 @@ interface EventStore {
 function initialState(): EventStore {
   return {
     events: [],
-    selected: Object.create(null),
+    selected: {},
     active: null,
     viewOffset: 0,
     viewPath: null,
@@ -34,22 +38,26 @@ export function resetEventStore() {
 
 // Replace the fetched rows (or invalidate the list), leaving the return position alone.
 export function loadEvents(events: EventWrapper[]) {
-  setEventStore({ events, selected: Object.create(null), active: null });
+  setEventStore({
+    events: events.map((event, rowKey) => ({ ...event, rowKey })),
+    selected: {},
+    active: null,
+  });
 }
 
 // Reorder or remove existing rows without clearing their selection.
-export function updateEventList(events: EventWrapper[]) {
-  const selected: EventStore["selected"] = Object.create(null);
-  for (const event of events) {
-    if (eventStore.selected[event._id]) {
-      selected[event._id] = true;
+export function updateEventList(events: AlertRow[]) {
+  const selected: EventStore["selected"] = {};
+  for (const { rowKey } of events) {
+    if (eventStore.selected[rowKey]) {
+      selected[rowKey] = true;
     }
   }
   setEventStore({ events, selected });
 }
 
 export function setActiveEvent(
-  active: EventWrapper,
+  active: AlertRow,
   viewPath: string,
   viewOffset: number,
   cursor: number,
@@ -57,25 +65,25 @@ export function setActiveEvent(
   setEventStore({ active, viewPath, viewOffset, cursor });
 }
 
-export function setSelected(events: EventWrapper[], selected: boolean) {
-  const next = Object.assign(Object.create(null), eventStore.selected);
-  for (const event of events) {
+export function setSelected(events: AlertRow[], selected: boolean) {
+  const next = { ...eventStore.selected };
+  for (const { rowKey } of events) {
     if (selected) {
-      next[event._id] = true;
+      next[rowKey] = true;
     } else {
-      delete next[event._id];
+      delete next[rowKey];
     }
   }
   setEventStore({ selected: next });
 }
 
-export function toggleEventSelected(event: EventWrapper) {
-  setSelected([event], eventStore.selected[event._id] !== true);
+export function toggleEventSelected(event: AlertRow) {
+  setSelected([event], eventStore.selected[event.rowKey] !== true);
 }
 
 export function markEventsArchived(events: EventWrapper[]) {
   const indexes = events
-    .map((event) => eventStore.events.indexOf(event))
+    .map((event) => eventStore.events.findIndex((row) => row === event))
     .filter((index) => index >= 0);
   const active = eventStore.active;
   const archiveDetachedActive =
@@ -105,7 +113,7 @@ export function setEventEscalations(
     if (!event._metadata) {
       continue;
     }
-    const index = eventStore.events.indexOf(event);
+    const index = eventStore.events.findIndex((row) => row === event);
     if (index >= 0) {
       counts.set(index, count);
       if (markEscalated) {

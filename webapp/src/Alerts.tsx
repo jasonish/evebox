@@ -38,6 +38,7 @@ import { getViewSize } from "./settings";
 import { eventIsArchived, Tag } from "./event";
 import { IdleTimer } from "./idletimer";
 import {
+  type AlertRow,
   eventStore,
   loadEvents,
   markEventsArchived,
@@ -131,7 +132,7 @@ export function Alerts() {
   const [cursor, setCursor] = createSignal(0);
   const [isLoading, setIsLoading] = createSignal(false);
   const idleTimer = new IdleTimer(60000);
-  const [visibleEvents, setVisibleEvents] = createSignal<EventWrapper[]>([]);
+  const [visibleEvents, setVisibleEvents] = createSignal<AlertRow[]>([]);
   const [timedOut, setTimedOut] = createSignal(false);
 
   // For display of the filters. Reactiveness comes from the searchParams.
@@ -508,9 +509,9 @@ export function Alerts() {
     setSearchParams({ q: undefined });
   };
 
-  function getSelectedEvents(): EventWrapper[] {
+  function getSelectedEvents(): AlertRow[] {
     return visibleEvents()
-      .filter((event) => eventStore.selected[event._id] === true)
+      .filter((event) => eventStore.selected[event.rowKey] === true)
       .reverse();
   }
 
@@ -549,11 +550,13 @@ export function Alerts() {
     let nextCursor = cursor();
     let removed = false;
     for (const event of events) {
-      const absIndex = remaining.indexOf(event);
+      const absIndex = remaining.findIndex((row) => row === event);
       if (absIndex < 0) {
         continue;
       }
-      const relIndex = remaining.slice(offset, end).indexOf(event);
+      const relIndex = remaining
+        .slice(offset, end)
+        .findIndex((row) => row === event);
       remaining.splice(absIndex, 1);
       removed = true;
       if (relIndex >= 0) {
@@ -626,7 +629,7 @@ export function Alerts() {
     setSelected(visibleEvents(), false);
   }
 
-  function navigateToEvent(event: EventWrapper, index: number) {
+  function navigateToEvent(event: AlertRow, index: number) {
     const path = location.pathname;
     const id = event._id;
     const offset = getOffset();
@@ -1022,7 +1025,7 @@ export function Alerts() {
                               <input
                                 type={"checkbox"}
                                 checked={
-                                  eventStore.selected[event._id] === true
+                                  eventStore.selected[event.rowKey] === true
                                 }
                                 class={"form-check-input"}
                                 style={"margin-top: 7px;"}
