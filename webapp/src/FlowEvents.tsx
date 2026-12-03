@@ -164,7 +164,7 @@ export function FlowEvents(props: { event: EventWrapper }) {
                   const severity = event._source.alert?.severity;
                   return (
                     <tr
-                      onclick={() => openEvent(event)}
+                      onClick={() => openEvent(event)}
                       classList={{
                         "table-info": severity! > 2,
                         "table-warning": severity === 2,
@@ -197,7 +197,7 @@ export function FlowEvents(props: { event: EventWrapper }) {
                           <span
                             class="badge text-bg-secondary me-2"
                             title={`${row.count.toLocaleString()} events, last at ${row.lastTimestamp}`}
-                            onclick={(e) => e.stopPropagation()}
+                            onClick={(e) => e.stopPropagation()}
                           >
                             <RawSearchLink q={row.query}>
                               <span class="text-white">
@@ -233,7 +233,7 @@ export function FlowEvents(props: { event: EventWrapper }) {
               <button
                 type="button"
                 class="btn btn-link btn-sm p-0"
-                onclick={() => setExpanded(!expanded())}
+                onClick={() => setExpanded(!expanded())}
               >
                 {expanded()
                   ? "Show fewer"

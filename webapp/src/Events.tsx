@@ -94,7 +94,7 @@ function EventTypeSelector(props: {
   return (
     <div class="input-group">
       <label class="input-group-text">Event Type</label>
-      <select class="form-select" onchange={setEventType}>
+      <select class="form-select" onChange={setEventType}>
         <For each={EVENT_TYPES}>
           {(eventType) => (
             <option
@@ -443,7 +443,7 @@ export function Events() {
                 name="searchInput"
                 placeholder="Search..."
                 value={searchParams.q || ""}
-                onkeydown={(e) => {
+                onKeyDown={(e) => {
                   if (
                     e.code === "Escape" ||
                     e.key === "Escape" ||
@@ -460,7 +460,7 @@ export function Events() {
               <button
                 class="btn btn-secondary"
                 type="button"
-                onclick={() => {
+                onClick={() => {
                   setSearchParams({ q: undefined });
                 }}
               >
@@ -481,7 +481,7 @@ export function Events() {
               <button
                 type="button"
                 class="btn btn-secondary ms-2"
-                onclick={gotoNewest}
+                onClick={gotoNewest}
                 disabled={isLoading()}
               >
                 Newest
@@ -489,7 +489,7 @@ export function Events() {
               <button
                 type="button"
                 class="btn btn-secondary ms-2"
-                onclick={gotoNewer}
+                onClick={gotoNewer}
                 disabled={isLoading()}
               >
                 Newer
@@ -497,7 +497,7 @@ export function Events() {
               <button
                 type="button"
                 class="btn btn-secondary ms-2"
-                onclick={gotoOlder}
+                onClick={gotoOlder}
                 disabled={isLoading()}
               >
                 Older
@@ -505,7 +505,7 @@ export function Events() {
               <button
                 type="button"
                 class="btn btn-secondary ms-2"
-                onclick={gotoOldest}
+                onClick={gotoOldest}
                 disabled={isLoading()}
               >
                 Oldest
@@ -536,7 +536,7 @@ export function Events() {
                           return (
                             <>
                               <tr
-                                onclick={() => openEventById(event._id)}
+                                onClick={() => openEventById(event._id)}
                                 classList={{
                                   "table-info": severity! > 2,
                                   "table-warning": severity === 2,
