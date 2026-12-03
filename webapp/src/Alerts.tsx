@@ -131,7 +131,10 @@ export function Alerts() {
   const [cursor, setCursor] = createSignal(0);
   const [isLoading, setIsLoading] = createSignal(false);
   const idleTimer = new IdleTimer(60000);
-  const [visibleEvents, setVisibleEvents] = createSignal<AlertRow[]>([]);
+  const visibleEvents = createMemo(() => {
+    const offset = getOffset();
+    return eventStore.events.slice(offset, offset + getRowCount());
+  });
   const [timedOut, setTimedOut] = createSignal(false);
 
   // For display of the filters. Reactiveness comes from the searchParams.
@@ -177,21 +180,19 @@ export function Alerts() {
 
     bindings = tinykeys(window, {
       j: () => {
-        setCursor((c) => (c < visibleEvents().length - 1 ? c + 1 : c));
-        scrollToClass("event-row", cursor());
+        const index = cursor();
+        moveCursor(index < visibleEvents().length - 1 ? index + 1 : index);
       },
       k: () => {
-        setCursor((c) => (c > 0 ? c - 1 : 0));
-        scrollToClass("event-row", cursor());
+        moveCursor(Math.max(0, cursor() - 1));
       },
       "Shift+h": () => {
-        setCursor(0);
-        scrollToClass("event-row", cursor());
+        moveCursor(0);
       },
       "Shift+g": () => {
-        if (visibleEvents().length > 0) {
-          setCursor(visibleEvents().length - 1);
-          scrollToClass("event-row", cursor());
+        const count = visibleEvents().length;
+        if (count > 0) {
+          moveCursor(count - 1);
         }
       },
       ".": () => {
@@ -293,6 +294,11 @@ export function Alerts() {
     });
   });
 
+  function moveCursor(index: number) {
+    setCursor(index);
+    scrollToClass("event-row", index);
+  }
+
   function getOffset(): number {
     return +(searchParams.offset || 0);
   }
@@ -304,18 +310,13 @@ export function Alerts() {
     });
   }
 
-  // Update the visible events as the offset is changed.
+  // Fall back a page if a list update empties the current page.
   createEffect(() => {
-    const logger = new Logger("Alerts.createEffect: visible events", true);
-    batch(() => {
-      setVisibleEvents(
-        eventStore.events.slice(getOffset(), getOffset() + getRowCount()),
-      );
-      if (visibleEvents().length === 0 && getOffset() > 0) {
-        logger.log("No more visible events, moving to previous page");
-        setOffset(getOffset() - getRowCount());
-      }
-    });
+    const offset = getOffset();
+    if (visibleEvents().length === 0 && offset > 0) {
+      logger.log("No more visible events, moving to previous page");
+      setOffset(offset - getRowCount());
+    }
   });
 
   createEffect(() => {
@@ -683,17 +684,10 @@ export function Alerts() {
       entry = `${op}${what}:${value}`;
     }
 
-    let newFilters = filters();
-
-    // If if entry already exists.
-    if (newFilters.indexOf(entry) > -1) {
-      return;
+    const current = filters();
+    if (!current.includes(entry)) {
+      setSearchParams({ f: [...current, entry] });
     }
-
-    newFilters.push(entry);
-    setSearchParams({
-      f: newFilters,
-    });
   }
 
   // Getter for searchParams.filters to convert to an array if there
