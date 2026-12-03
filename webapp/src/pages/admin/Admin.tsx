@@ -13,8 +13,18 @@ interface AutoArchiveSettings {
   value: number;
 }
 
+// An error response may itself be valid JSON. Only a successful GET can
+// establish a baseline for Reset.
+async function fetchSettingsConfig() {
+  const response = await fetch("api/admin/kv/config");
+  if (!response.ok) {
+    throw new Error(`Failed to load settings: ${response.status}`);
+  }
+  return await response.json();
+}
+
 async function fetchAutoArchiveSettings(): Promise<AutoArchiveSettings> {
-  const json = await api.API.getJson("api/admin/kv/config");
+  const json = await fetchSettingsConfig();
   const config = json["config.autoarchive"];
   if (config) {
     return config;
@@ -36,7 +46,7 @@ interface RetentionSettings {
 }
 
 async function fetchRetentionSettings(): Promise<AutoArchiveSettings> {
-  const json = await api.API.getJson("api/admin/kv/config");
+  const json = await fetchSettingsConfig();
   const config = json["config.retention"];
   if (config) {
     return config;
@@ -46,7 +56,7 @@ async function fetchRetentionSettings(): Promise<AutoArchiveSettings> {
 }
 
 async function fetchRetentionSizeSettings(): Promise<AutoArchiveSettings> {
-  const json = await api.API.getJson("api/admin/kv/config");
+  const json = await fetchSettingsConfig();
   const config = json["config.retention.size"];
   if (config) {
     return config;
@@ -67,6 +77,32 @@ function defaultRetentionSizeSettings(): RetentionSettings {
     enabled: false,
     value: 20,
   };
+}
+
+function SettingsActions(props: {
+  reloadFailed: boolean;
+  onSave: () => void;
+  onReset: () => void;
+}) {
+  return (
+    <>
+      <button class="btn btn-success me-2" onClick={() => props.onSave()}>
+        Save
+      </button>
+      <button
+        class="btn btn-danger"
+        disabled={props.reloadFailed}
+        onClick={() => props.onReset()}
+      >
+        Reset
+      </button>
+      <Show when={props.reloadFailed}>
+        <div class="text-danger small mt-1">
+          Could not reload the saved settings from the server.
+        </div>
+      </Show>
+    </>
+  );
 }
 
 export function Admin() {
@@ -111,22 +147,25 @@ export function Admin() {
 
   const archiveSettingsModified = createMemo(() => {
     return (
+      autoArchiveSettings.error() !== undefined ||
       JSON.stringify(localAutoArchiveSettings) !=
-      JSON.stringify(autoArchiveSettings.data())
+        JSON.stringify(autoArchiveSettings.data())
     );
   });
 
   const retentionSettingsModified = createMemo(() => {
     return (
+      retentionSettings.error() !== undefined ||
       JSON.stringify(localRetentionSettings) !=
-      JSON.stringify(retentionSettings.data())
+        JSON.stringify(retentionSettings.data())
     );
   });
 
   const retentionSizeSettingsModified = createMemo(() => {
     return (
+      retentionSizeSettings.error() !== undefined ||
       JSON.stringify(localRetentionSizeSettings) !=
-      JSON.stringify(retentionSizeSettings.data())
+        JSON.stringify(retentionSizeSettings.data())
     );
   });
 
@@ -203,24 +242,13 @@ export function Admin() {
                 </div>
                 <div class="col text-end">
                   <Show when={archiveSettingsModified()}>
-                    <button
-                      class="btn btn-success me-2"
-                      onClick={() => {
-                        saveAutoArchiveSettings();
-                      }}
-                    >
-                      Save
-                    </button>
-                    <button
-                      class="btn btn-danger"
-                      onClick={() => {
-                        setLocalAutoArchiveSettings(
-                          autoArchiveSettings.data()!,
-                        );
-                      }}
-                    >
-                      Reset
-                    </button>
+                    <SettingsActions
+                      reloadFailed={autoArchiveSettings.error() !== undefined}
+                      onSave={saveAutoArchiveSettings}
+                      onReset={() =>
+                        setLocalAutoArchiveSettings(autoArchiveSettings.data()!)
+                      }
+                    />
                   </Show>
                 </div>
               </div>
@@ -297,22 +325,13 @@ export function Admin() {
                 </div>
                 <div class="col text-end">
                   <Show when={retentionSettingsModified()}>
-                    <button
-                      class="btn btn-success me-2"
-                      onClick={() => {
-                        saveRetentionSettings();
-                      }}
-                    >
-                      Save
-                    </button>
-                    <button
-                      class="btn btn-danger"
-                      onClick={() => {
-                        setLocalRetentionSettings(retentionSettings.data()!);
-                      }}
-                    >
-                      Reset
-                    </button>
+                    <SettingsActions
+                      reloadFailed={retentionSettings.error() !== undefined}
+                      onSave={saveRetentionSettings}
+                      onReset={() =>
+                        setLocalRetentionSettings(retentionSettings.data()!)
+                      }
+                    />
                   </Show>
                 </div>
               </div>
@@ -376,24 +395,17 @@ export function Admin() {
                   </div>
                   <div class="col text-end">
                     <Show when={retentionSizeSettingsModified()}>
-                      <button
-                        class="btn btn-success me-2"
-                        onClick={() => {
-                          saveRetentionSizeSettings();
-                        }}
-                      >
-                        Save
-                      </button>
-                      <button
-                        class="btn btn-danger"
-                        onClick={() => {
+                      <SettingsActions
+                        reloadFailed={
+                          retentionSizeSettings.error() !== undefined
+                        }
+                        onSave={saveRetentionSizeSettings}
+                        onReset={() =>
                           setLocalRetentionSizeSettings(
                             retentionSizeSettings.data()!,
-                          );
-                        }}
-                      >
-                        Reset
-                      </button>
+                          )
+                        }
+                      />
                     </Show>
                   </div>
                 </div>
