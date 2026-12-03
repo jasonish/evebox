@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: (C) 2023 Jason Ish <jason@codemonkey.net>
 // SPDX-License-Identifier: MIT
 
-// Removing solid-bootstrap imports
 import { TIME_RANGE, Top } from "../Top";
 import * as api from "../api";
 import { createEffect, createSignal, For } from "solid-js";

@@ -12,7 +12,6 @@ import {
   Show,
 } from "solid-js";
 import { Top, TIME_RANGE, SET_TIME_RANGE } from "./Top";
-import { Col, Container, Row } from "solid-bootstrap";
 import { timeRangeAsSeconds } from "./settings";
 import { statsAggBySensor } from "./api";
 import { Chart } from "chart.js";
@@ -357,9 +356,9 @@ export function Stats(): JSX.Element {
   return (
     <div>
       <Top excludeTimeRanges={[""]} />
-      <Container fluid>
-        <Row class={"mt-2"}>
-          <Col>
+      <div class="container-fluid">
+        <div class="row mt-2">
+          <div class="col">
             <form class={"d-flex flex-wrap align-items-center gap-2"}>
               <div>
                 <RefreshButton loading={loadingCounter()} refresh={refresh} />
@@ -373,11 +372,11 @@ export function Stats(): JSX.Element {
                 />
               </div>
             </form>
-          </Col>
-        </Row>
+          </div>
+        </div>
         <Show when={timeRange()}>
-          <Row class={"mt-2"}>
-            <Col>
+          <div class="row mt-2">
+            <div class="col">
               <div
                 class={"d-flex justify-content-end align-items-center gap-2"}
               >
@@ -417,23 +416,23 @@ export function Stats(): JSX.Element {
                   </button>
                 </div>
               </div>
-            </Col>
-          </Row>
+            </div>
+          </div>
         </Show>
         <For each={CHARTS}>
           {(chart) => (
             <>
-              <Row>
-                <Col>
+              <div class="row">
+                <div class="col">
                   <div class="app-chart-stats">
                     <canvas id={chart.canvasId}></canvas>
                   </div>
-                </Col>
-              </Row>
+                </div>
+              </div>
             </>
           )}
         </For>
-      </Container>
+      </div>
     </div>
   );
 }
