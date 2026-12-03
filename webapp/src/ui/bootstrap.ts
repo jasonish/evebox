@@ -8,11 +8,18 @@
 
 import { Dropdown } from "bootstrap";
 
+// A click on one of these inside a menu is not a choice from the menu.
+const FORM_CONTROLS = "input, select, option, textarea, label, form";
+
 // Close a dropdown menu before the handler of the item that was clicked
 // runs. Bootstrap closes menus from its own click listener on the
 // document, which may run after that handler, and it leaves a menu open
 // when its toggle is disabled: as it would be if the handler had just
 // disabled it, for a pending state.
+//
+// This only closes sooner what Bootstrap would close anyway. A menu
+// whose toggle has data-bs-auto-close="false" or "outside" is left
+// alone, as is a click on a form control in the menu.
 document.addEventListener(
   "click",
   (event) => {
@@ -20,13 +27,24 @@ document.addEventListener(
     if (!(target instanceof Element)) {
       return;
     }
-    const toggle = target
+    const menu = target
       .closest(".dropdown-menu.show .dropdown-item")
-      ?.closest(".dropdown-menu")
-      ?.parentElement?.querySelector(':scope > [data-bs-toggle="dropdown"]');
-    if (toggle) {
-      Dropdown.getInstance(toggle)?.hide();
+      ?.closest(".dropdown-menu");
+    const toggle = menu?.parentElement?.querySelector(
+      ':scope > [data-bs-toggle="dropdown"]',
+    );
+    if (!menu || !toggle) {
+      return;
     }
+    const autoClose = toggle.getAttribute("data-bs-auto-close");
+    if (autoClose === "false" || autoClose === "outside") {
+      return;
+    }
+    const control = target.closest(FORM_CONTROLS);
+    if (control && menu.contains(control)) {
+      return;
+    }
+    Dropdown.getInstance(toggle)?.hide();
   },
   true,
 );
