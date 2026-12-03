@@ -155,8 +155,7 @@ export function Live() {
   // Limit the view to the newest `maxRows` events. Gap markers don't count
   // against the limit so a marker directly below the oldest shown event
   // survives, which is exactly where it says something.
-  function trim(list: LiveRow[]): LiveRow[] {
-    const max = maxRows();
+  function trim(list: LiveRow[], max: number): LiveRow[] {
     const kept: LiveRow[] = [];
     let events = 0;
     for (const row of list) {
@@ -192,7 +191,8 @@ export function Live() {
     }
     // Newest first, like the inbox.
     batch.reverse();
-    setRows((current) => trim(batch.concat(current)));
+    const max = maxRows();
+    setRows((current) => trim(batch.concat(current), max));
   }
 
   function queue(row: LiveRow) {
@@ -485,11 +485,12 @@ export function Live() {
     ),
   );
 
-  // Apply a reduced row limit immediately. `trim` reads `maxRows`, so this
-  // re-runs when the limit changes.
-  createEffect(() => {
-    setRows((current) => trim(current));
-  });
+  // Apply a reduced row limit immediately, without waiting for new events.
+  createEffect(
+    on(maxRows, (max) => {
+      setRows((current) => trim(current, max));
+    }),
+  );
 
   const filtered = createMemo(
     () => !!(searchParams.event_type || searchParams.sensor || searchParams.q),
