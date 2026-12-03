@@ -110,6 +110,10 @@ function EventTypeSelector(props: {
   );
 }
 
+function sameFilters(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((filter, i) => filter === b[i]);
+}
+
 export function Events() {
   const navigate = useNavigate();
   const [isLoading, setIsLoading] = createSignal(false);
@@ -131,7 +135,6 @@ export function Events() {
     f?: string | string[];
   }>();
   const [cursor, setCursor] = createSignal(0);
-  const [filters, setFilters] = createSignal<string[]>([]);
   let keybindings: any = null;
 
   onMount(() => {
@@ -177,50 +180,38 @@ export function Events() {
     }
   });
 
-  // The router gives us a string instead of an array when there is only
-  // one f parameter.
-  const urlFilters = createMemo(() => {
-    const value = searchParams.f;
-    return Array.isArray(value) ? value : value ? [value] : [];
-  });
+  // The URL owns the filter list. Treat an unchanged list as the same
+  // value even when navigation reparses the repeated f parameters.
+  const filters = createMemo(
+    () => {
+      const value = searchParams.f;
+      return Array.isArray(value) ? value : value ? [value] : [];
+    },
+    [],
+    { equals: sameFilters },
+  );
 
-  // Keep the editable filters (also written by FilterStrip) in sync with
-  // the URL, including on back/forward navigation.
+  function setFilters(value: string[] | ((filters: string[]) => string[])) {
+    const current = filters();
+    // Some FilterStrip updaters mutate their argument.
+    const next = typeof value === "function" ? value([...current]) : value;
+    if (!sameFilters(current, next)) {
+      setSearchParams({ f: next.length > 0 ? next : undefined });
+    }
+  }
+
   createEffect(
-    on(urlFilters, (value) => {
-      setFilters(value);
+    on(eventsParams, (params) => {
+      loadEvents(params);
     }),
   );
 
   createEffect(
-    on(
-      [
-        () => searchParams.q,
-        () => searchParams.event_type,
-        () => searchParams.sensor,
-        filters,
-        () => searchParams.order,
-        () => searchParams.from,
-        () => searchParams.to,
-      ],
-      () => {
-        loadEvents();
-      },
-    ),
-  );
-
-  createEffect(
-    on(
-      () =>
-        serverConfig()?.mode === "oneshot"
-          ? [searchParams.sensor, searchParams.q, filters()]
-          : undefined,
-      (inputs) => {
-        if (inputs) {
-          loadEventTypeCounts();
-        }
-      },
-    ),
+    on(eventTypeCountsQuery, (query) => {
+      if (query !== undefined) {
+        loadEventTypeCounts(query);
+      }
+    }),
   );
 
   function openEventById(id: string) {
@@ -232,20 +223,25 @@ export function Events() {
   }
 
   function refreshEvents() {
-    loadEvents();
-    if (serverConfig()?.mode === "oneshot") {
-      loadEventTypeCounts();
+    loadEvents(eventsParams());
+    const query = eventTypeCountsQuery();
+    if (query !== undefined) {
+      loadEventTypeCounts(query);
     }
   }
 
-  function loadEventTypeCounts() {
-    const sensorFilter = searchParams.sensor
-      ? `host:${searchParams.sensor}`
-      : undefined;
-    const query = [searchParams.q, sensorFilter, ...filters()]
+  function eventTypeCountsQuery(): string | undefined {
+    if (serverConfig()?.mode !== "oneshot") {
+      return undefined;
+    }
+    const sensor = searchParams.sensor;
+    const sensorFilter = sensor ? `host:${sensor}` : undefined;
+    return [searchParams.q, sensorFilter, ...filters()]
       .filter((part) => part && part.length > 0)
       .join(" ");
+  }
 
+  function loadEventTypeCounts(query: string) {
     API.fetchAgg({
       field: "event_type",
       time_range: "all",
@@ -259,36 +255,20 @@ export function Events() {
       });
   }
 
-  function loadEvents() {
-    let params: EventsQueryParams = {
-      query_string: searchParams.q || "",
+  function eventsParams(): EventsQueryParams {
+    const filterQuery = filters().join(" ");
+    return {
+      query_string:
+        (searchParams.q || "") + (filterQuery ? " " + filterQuery : ""),
+      event_type: searchParams.event_type || undefined,
+      sensor: searchParams.sensor || undefined,
+      order: searchParams.order || undefined,
+      from: searchParams.from || undefined,
+      to: searchParams.to || undefined,
     };
+  }
 
-    if (searchParams.event_type) {
-      params.event_type = searchParams.event_type;
-    }
-
-    if (searchParams.sensor) {
-      params.sensor = searchParams.sensor;
-    }
-
-    const filterQuery: string = filters()?.join(" ");
-    if (filterQuery && filterQuery.length > 0) {
-      params.query_string += " " + filterQuery;
-    }
-
-    if (searchParams.order) {
-      params.order = searchParams.order;
-    }
-
-    if (searchParams.from) {
-      params.from = searchParams.from;
-    }
-
-    if (searchParams.to) {
-      params.to = searchParams.to;
-    }
-
+  function loadEvents(params: EventsQueryParams) {
     setIsLoading(true);
 
     API.getEvents(params)
@@ -296,7 +276,7 @@ export function Events() {
         if (response.events) {
           console.log(`Received ${response.events.length} events`);
           const events: EventWrapper[] = response.events;
-          if (searchParams.order === "asc") {
+          if (params.order === "asc") {
             events.reverse();
           }
 
@@ -387,25 +367,10 @@ export function Events() {
       entry = `${op}${what}:${value}`;
     }
 
-    let newFilters = filters();
-
-    // If if entry already exists.
-    if (newFilters.indexOf(entry) > -1) {
-      return;
-    }
-
-    newFilters.push(entry);
-    setSearchParams({
-      f: newFilters,
-    });
+    setFilters((filters) =>
+      filters.includes(entry) ? filters : [...filters, entry],
+    );
   }
-
-  // Effect to update the query parameters when the filters signal updates.
-  createEffect(
-    on(filters, (value) => {
-      setSearchParams({ f: value.length === 0 ? undefined : value });
-    }),
-  );
 
   return (
     <>
