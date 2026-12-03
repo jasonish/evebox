@@ -24,7 +24,6 @@ import {
   Show,
 } from "solid-js";
 import { A, useSearchParams } from "@solidjs/router";
-import { Container } from "solid-bootstrap";
 import { SensorSelect } from "./common/SensorSelect";
 import { StatCard } from "./components/StatCard";
 import { LiveFeedNotice } from "./components/LiveFeedNotice";
@@ -35,6 +34,7 @@ import { SearchLink } from "./common/SearchLink";
 import { compressIpv6 } from "./formatters";
 import { BiInfoCircle } from "./icons";
 import { Tooltip } from "bootstrap";
+import "./ui/bootstrap";
 
 // Range of the counts. "all" counts everything since the page was
 // opened (or reset); the others are rolling windows.
@@ -1998,7 +1998,7 @@ export function TopView() {
     <>
       <Top disableRange />
       <style>{TOPVIEW_CSS}</style>
-      <Container fluid class="topview pb-3">
+      <div class="container-fluid topview pb-3">
         <div
           class="alert alert-warning py-1 px-2 mt-2 mb-0 small text-center"
           role="status"
@@ -2534,7 +2534,7 @@ export function TopView() {
             </Panel>
           </div>
         </div>
-      </Container>
+      </div>
     </>
   );
 }

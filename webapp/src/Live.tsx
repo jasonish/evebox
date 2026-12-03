@@ -21,7 +21,6 @@ import {
   Switch,
 } from "solid-js";
 import { useSearchParams } from "@solidjs/router";
-import { Col, Container, Row } from "solid-bootstrap";
 import { tinykeys } from "tinykeys";
 import { EventWrapper } from "./types";
 import { formatAddressWithPort, formatEventDescription } from "./formatters";
@@ -499,7 +498,7 @@ export function Live() {
   return (
     <>
       <Top disableRange />
-      <Container fluid>
+      <div class="container-fluid">
         <div
           class="alert alert-warning py-1 px-2 mt-2 mb-0 small text-center"
           role="status"
@@ -509,7 +508,7 @@ export function Live() {
 
         <LiveFeedNotice received={received()} feed={feedStatus()} />
 
-        <Row>
+        <div class="row">
           <div class="col-auto mt-2 d-flex flex-wrap align-items-center gap-2">
             <LiveButton
               paused={paused()}
@@ -585,7 +584,7 @@ export function Live() {
               </div>
             </div>
           </div>
-          <Col class="mt-2">
+          <div class="col mt-2">
             <form
               class="input-group"
               onsubmit={(e) => {
@@ -623,11 +622,11 @@ export function Live() {
                 Clear
               </button>
             </form>
-          </Col>
-        </Row>
+          </div>
+        </div>
 
-        <Row>
-          <Col class="mt-2 d-flex align-items-center flex-wrap app-live-status">
+        <div class="row">
+          <div class="col mt-2 d-flex align-items-center flex-wrap app-live-status">
             <span
               class="badge me-2 font-monospace app-live-rate"
               classList={{
@@ -655,11 +654,11 @@ export function Live() {
                 Connection failed, check the filter or reload.
               </span>
             </Show>
-          </Col>
-        </Row>
+          </div>
+        </div>
 
-        <Row>
-          <Col class="mt-2">
+        <div class="row">
+          <div class="col mt-2">
             <Show
               when={rows().length > 0}
               fallback={
@@ -710,9 +709,9 @@ export function Live() {
                 </tbody>
               </table>
             </Show>
-          </Col>
-        </Row>
-      </Container>
+          </div>
+        </div>
+      </div>
     </>
   );
 }
