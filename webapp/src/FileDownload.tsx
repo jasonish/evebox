@@ -99,7 +99,9 @@ export function FileActions(props: {
   createEffect(
     on(
       () => props.eventId,
-      () => setPreviewing(null),
+      () => {
+        setPreviewing(null);
+      },
       { defer: true },
     ),
   );
