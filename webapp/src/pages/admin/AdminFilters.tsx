@@ -19,7 +19,11 @@ export function AdminFilters() {
   const [showRaw, setShowRaw] = createSignal(false);
   let filterRef: any = undefined;
 
-  createEffect(on(filters, (value) => setFilters(value)));
+  createEffect(
+    on(filters, (value) => {
+      setFilters(value);
+    }),
+  );
 
   const onFilterChange = () => {
     const filterString = filterRef?.value;
