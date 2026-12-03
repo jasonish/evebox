@@ -84,7 +84,9 @@ export function FlowEvents(props: { event: EventWrapper }) {
   createEffect(
     on(
       () => props.event._source.flow_id,
-      () => setExpanded(false),
+      () => {
+        setExpanded(false);
+      },
     ),
   );
   const collapsible = () => rows().length > COLLAPSED_ROWS + 2;

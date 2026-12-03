@@ -9,6 +9,7 @@ import {
   createSignal,
   For,
   Match,
+  on,
   onCleanup,
   onMount,
   Show,
@@ -127,7 +128,7 @@ export function Events() {
     sensor?: string;
     from?: string;
     to?: string;
-    f?: string[];
+    f?: string | string[];
   }>();
   const [cursor, setCursor] = createSignal(0);
   const [filters, setFilters] = createSignal<string[]>([]);
@@ -176,32 +177,51 @@ export function Events() {
     }
   });
 
-  // Getter for searchParams.filters to convert to an array if there
-  // is only one "filters" parameter.
-  const getFilters = createMemo(() => {
-    let filters = searchParams.f || [];
-
-    if (!Array.isArray(filters)) {
-      return [filters];
-    } else {
-      return filters;
-    }
+  // The router gives us a string instead of an array when there is only
+  // one f parameter.
+  const urlFilters = createMemo(() => {
+    const value = searchParams.f;
+    return Array.isArray(value) ? value : value ? [value] : [];
   });
 
-  // Effect to update the filter strip based on the filters in the query string.
-  createEffect(() => {
-    setFilters(getFilters());
-  });
+  // Keep the editable filters (also written by FilterStrip) in sync with
+  // the URL, including on back/forward navigation.
+  createEffect(
+    on(urlFilters, (value) => {
+      setFilters(value);
+    }),
+  );
 
-  createEffect(() => {
-    loadEvents();
-  });
+  createEffect(
+    on(
+      [
+        () => searchParams.q,
+        () => searchParams.event_type,
+        () => searchParams.sensor,
+        filters,
+        () => searchParams.order,
+        () => searchParams.from,
+        () => searchParams.to,
+      ],
+      () => {
+        loadEvents();
+      },
+    ),
+  );
 
-  createEffect(() => {
-    if (serverConfig()?.mode === "oneshot") {
-      loadEventTypeCounts();
-    }
-  });
+  createEffect(
+    on(
+      () =>
+        serverConfig()?.mode === "oneshot"
+          ? [searchParams.sensor, searchParams.q, filters()]
+          : undefined,
+      (inputs) => {
+        if (inputs) {
+          loadEventTypeCounts();
+        }
+      },
+    ),
+  );
 
   function openEventById(id: string) {
     navigate(`/event/${id}`, {
@@ -381,11 +401,11 @@ export function Events() {
   }
 
   // Effect to update the query parameters when the filters signal updates.
-  createEffect(() => {
-    setSearchParams({
-      f: filters().length == 0 ? undefined : filters(),
-    });
-  });
+  createEffect(
+    on(filters, (value) => {
+      setSearchParams({ f: value.length === 0 ? undefined : value });
+    }),
+  );
 
   return (
     <>
@@ -705,10 +725,11 @@ function EventTypeSummary(props: {
     setColumnCount(Math.ceil(itemCount / rowCount));
   }
 
-  createEffect(() => {
-    rows().length;
-    updateColumnCount();
-  });
+  createEffect(
+    on(rows, () => {
+      updateColumnCount();
+    }),
+  );
 
   onMount(() => {
     const observer = new ResizeObserver(updateColumnCount);
