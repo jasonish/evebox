@@ -8,8 +8,7 @@ import {
   useLocation,
   useNavigate,
 } from "@solidjs/router";
-import { createEffect, createSignal, onCleanup, onMount } from "solid-js";
-import { Transition } from "solid-transition-group";
+import { createEffect, createSignal, onCleanup, onMount, Show } from "solid-js";
 
 import * as API from "./api";
 import { Alerts, AlertState } from "./Alerts";
@@ -172,16 +171,11 @@ function AuthenticationRequired(props: any) {
   });
 
   return (
-    <>
-      <Transition name={"fade"}>{loading() && <Loader />}</Transition>
-      <Transition name={"fade"}>
-        {!loading() && (
-          <div>
-            <Notifications />
-            {props.children}
-          </div>
-        )}
-      </Transition>
-    </>
+    <Show when={!loading()} fallback={<Loader />}>
+      <div class="app-fade-in">
+        <Notifications />
+        {props.children}
+      </div>
+    </Show>
   );
 }
