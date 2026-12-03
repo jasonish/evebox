@@ -1666,16 +1666,16 @@ function flattenJson(
 function PrettyJson(props: any) {
   let output: HTMLPreElement | undefined;
 
-  // Keep the event snapshot from mount; omit client-side private fields.
-  const json = { ...props.json };
-  delete json.__private;
   createEffect(
     on(
-      () =>
-        prettyPrintJson.toHtml(json, {
+      () => {
+        const json = { ...props.json };
+        delete json.__private;
+        return prettyPrintJson.toHtml(json, {
           quoteKeys: true,
           trailingCommas: false,
-        }),
+        });
+      },
       (html) => {
         if (output) {
           output.innerHTML = html;
