@@ -12,12 +12,12 @@ import {
   For,
   JSX,
   Match,
+  on,
   onCleanup,
   onMount,
   Setter,
   Show,
   Switch,
-  untrack,
 } from "solid-js";
 import { API, archiveEvent, getEventById, postComment } from "./api";
 import { archiveAggregateAlert } from "./api";
@@ -43,7 +43,6 @@ import {
 import { addError, addNotification } from "./Notifications";
 import { eventNameFromType } from "./Events";
 import { EventServiceConfig, serverConfig } from "./config";
-import { createStore } from "solid-js/store";
 import { BiGear, BiInfoCircle, BiQuestionCircle } from "./icons";
 import { SearchLink } from "./common/SearchLink";
 import * as api from "./api";
@@ -74,17 +73,12 @@ interface HistoryEntry {
 export function EventView() {
   console.log("***** EventView *****");
   const params = useParams<{ id: string }>();
-  const [eventId, setEventId] = createSignal<null | string>(null);
   const [event, setEvent] = createSignal<EventWrapper>();
-  const [eventDetails, setEventDetails] = createSignal<any[][]>();
-  const [commonDetails, setCommonDetails] = createSignal<any[][]>();
   const [showCopyToast, setShowCopyToast] = createSignal(false);
-  const [history, setHistory] = createSignal<HistoryEntry[]>([]);
+  const history = createMemo<HistoryEntry[]>(
+    () => event()?._source.evebox?.history ?? [],
+  );
   const [showCommentForm, setShowCommentForm] = createSignal(false);
-  const [geoIp, setGeoIp] = createStore<{
-    source: EcsGeo | undefined;
-    destination: EcsGeo | undefined;
-  }>({ source: undefined, destination: undefined });
   const navigate = useNavigate();
   const location = useLocation();
   let keybindings: any = null;
@@ -206,28 +200,27 @@ export function EventView() {
   // Refresh the point-in-time source list whenever this component moves to a
   // different event. Until discovery succeeds, the quick action stays
   // disabled because it cannot confirm that the event's source is available.
-  createEffect(() => {
-    if (!event() || serverConfig()?.pcap == null) {
+  createEffect(
+    on([event, () => serverConfig()?.pcap], ([current, pcap]) => {
       setPcapSources(undefined);
-      return;
-    }
+      if (!current || pcap == null) {
+        return;
+      }
 
-    setPcapSources(undefined);
-    const controller = new AbortController();
-    API.getPcapSources(controller.signal)
-      .then(setPcapSources)
-      .catch(() => {
-        // Keep the quick action disabled when availability is unknown.
-      });
-    // A failed routing fetch leaves the implicit mirror in place; the
-    // server is authoritative either way.
-    API.getPcapRouting(controller.signal)
-      .then(setPcapRouting)
-      .catch(() => {});
-    onCleanup(() => controller.abort());
-  });
-
-  console.log(`- EventView: EVENT_STORE.active_id=${eventStore.active?._id}`);
+      const controller = new AbortController();
+      API.getPcapSources(controller.signal)
+        .then(setPcapSources)
+        .catch(() => {
+          // Keep the quick action disabled when availability is unknown.
+        });
+      // A failed routing fetch leaves the implicit mirror in place; the
+      // server is authoritative either way.
+      API.getPcapRouting(controller.signal)
+        .then(setPcapRouting)
+        .catch(() => {});
+      onCleanup(() => controller.abort());
+    }),
+  );
 
   onMount(() => {
     const ignoreKey = (e: any) => {
@@ -274,133 +267,102 @@ export function EventView() {
     }
   });
 
-  createEffect(() => {
-    const _event = event();
-    const _srcIpDns = srcIpDns();
-    const _destIpDns = destIpDns();
-    const popoverTriggerList = document.querySelectorAll(
-      '[data-bs-toggle="popover"]',
-    );
-    const popoverList = [...popoverTriggerList].map(
-      (popoverTriggerEl) => new bootstrap.Popover(popoverTriggerEl),
-    );
-  });
-
-  createEffect(() => {
-    setEventId(params.id);
-  });
-
-  // Update the history signal.
-  createEffect(() => {
-    const history = event()?._source?.evebox?.history;
-    if (history) {
-      setHistory(history);
-    } else {
-      setHistory([]);
-    }
-  });
-
-  // Update GeoIP information.
-  createEffect(() => {
-    // Check for SELKS style first.
-    if (event()?._source.geoip) {
-      const geoip = event()?._source.geoip;
-      if (geoip?.country_name) {
-        let geo = {
-          country_name: geoip?.country_name,
-        };
-        let source = undefined;
-        let destination = undefined;
-        if (geoip.ip === event()?._source.src_ip) {
-          source = geo;
-        } else {
-          destination = geo;
-        }
-        setGeoIp({ source: source, destination: destination });
-        return;
+  createEffect(
+    on([event, srcIpDns, destIpDns], () => {
+      for (const trigger of document.querySelectorAll(
+        '[data-bs-toggle="popover"]',
+      )) {
+        new bootstrap.Popover(trigger);
       }
-    }
+    }),
+  );
 
-    const source =
-      event()?._source.source?.geo || event()?._source.geoip_source;
-    const destination =
-      event()?._source.destination?.geo || event()?._source.geoip_destination;
+  const geoIp = createMemo<{ source?: EcsGeo; destination?: EcsGeo }>(() => {
+    const data = event()?._source;
+    // Check for SELKS style first.
+    const geoip = data?.geoip;
+    if (geoip?.country_name) {
+      const geo = { country_name: geoip.country_name };
+      return geoip.ip === data?.src_ip ? { source: geo } : { destination: geo };
+    }
 
     // Elastic ECS or EveBox log reader.
-    setGeoIp({
+    const source = data?.source?.geo || data?.geoip_source;
+    const destination = data?.destination?.geo || data?.geoip_destination;
+    return {
       source: source && Object.keys(source).length ? source : undefined,
       destination:
         destination && Object.keys(destination).length
           ? destination
           : undefined,
-    });
+    };
   });
 
-  createEffect(() => {
-    console.log(`EventView.createEffect: Loading event ID: ${eventId()}`);
-
-    // Navigating between events reuses this component instance, so
-    // onCleanup does not run. Cancel any download still in flight for
-    // the previous event before loading the new one, so a stale
-    // download's completion side effects (the truncation toast and file
-    // download) and the Cancel control are not misattributed
-    // to the event now shown. A no-op when nothing is in flight
-    // (including the initial load), so it never aborts spuriously.
-    cancelPcapDownload();
-
-    untrack(() => {
-      console.log(`-- Requested event ID: ${params.id}`);
-      console.log(`-- Active event ID: ${eventStore.active?._id}`);
-      console.log(`-- Events in store: ${eventStore.events.length}`);
-      refreshEvent();
-    });
-  });
+  createEffect(
+    on(
+      () => params.id,
+      (id) => {
+        // This component is reused between events. Cancel any download for
+        // the previous event before loading the new one so the result and
+        // the Cancel control are not misattributed to the new event.
+        cancelPcapDownload();
+        console.log(`-- Requested event ID: ${id}`);
+        console.log(`-- Active event ID: ${eventStore.active?._id}`);
+        console.log(`-- Events in store: ${eventStore.events.length}`);
+        refreshEvent(id);
+      },
+    ),
+  );
 
   // Find DNS.
-  createEffect(async () => {
-    let source = event()?._source;
-    if (!source) {
-      return;
-    }
-    const src_ip = source.src_ip;
-    const dest_ip = source.dest_ip;
-    const host = source.host;
-
-    setSrcIpDns(null);
-    setDestIpDns(null);
-    if (!src_ip || !dest_ip) {
-      return;
-    }
-
-    // Use flow start if available, otherwise use the event timestamp.
-    const before = source.flow?.start || source.timestamp;
-
-    api
-      .get("/api/find-dns", {
-        src_ip: src_ip,
-        dest_ip: dest_ip,
-        before,
-        host,
-      })
-      .then((response) => {
-        if (response.data.rrnames?.length > 0) {
-          setSrcIpDns(response.data.rrnames);
+  createEffect(
+    on(
+      () => event()?._source,
+      (source) => {
+        if (!source) {
+          return;
         }
-      });
+        const src_ip = source.src_ip;
+        const dest_ip = source.dest_ip;
+        const host = source.host;
 
-    api
-      .get("/api/find-dns", {
-        src_ip: dest_ip,
-        dest_ip: src_ip,
-        before,
-        host,
-      })
-      .then((response) => {
-        if (response.data.rrnames?.length > 0) {
-          setDestIpDns(response.data.rrnames);
+        setSrcIpDns(null);
+        setDestIpDns(null);
+        if (!src_ip || !dest_ip) {
+          return;
         }
-      });
-  });
+
+        // Use flow start if available, otherwise use the event timestamp.
+        const before = source.flow?.start || source.timestamp;
+
+        api
+          .get("/api/find-dns", {
+            src_ip: src_ip,
+            dest_ip: dest_ip,
+            before,
+            host,
+          })
+          .then((response) => {
+            if (response.data.rrnames?.length > 0) {
+              setSrcIpDns(response.data.rrnames);
+            }
+          });
+
+        api
+          .get("/api/find-dns", {
+            src_ip: dest_ip,
+            dest_ip: src_ip,
+            before,
+            host,
+          })
+          .then((response) => {
+            if (response.data.rrnames?.length > 0) {
+              setDestIpDns(response.data.rrnames);
+            }
+          });
+      },
+    ),
+  );
 
   function activeListEvent(id: string) {
     const active = eventStore.active;
@@ -409,10 +371,10 @@ export function EventView() {
     return active && String(active._id) === String(id) ? active : null;
   }
 
-  const refreshEvent = () => {
-    getEventById(params.id)
+  const refreshEvent = (id = params.id) => {
+    getEventById(id)
       .then((event) => {
-        const active = activeListEvent(params.id);
+        const active = activeListEvent(id);
         // Use the list's reactive metadata and tags for display. All
         // updates to those fields go through the store's writers.
         setEvent(
@@ -430,12 +392,10 @@ export function EventView() {
       });
   };
 
-  createEffect(() => {
-    let source = event()?._source;
+  const commonDetails = createMemo<any[][] | undefined>(() => {
+    const source = event()?._source;
 
     if (!source) {
-      setEventDetails(undefined);
-      setCommonDetails(undefined);
       return;
     }
 
@@ -512,10 +472,17 @@ export function EventView() {
       ]);
     }
 
-    setCommonDetails(commonDetails);
+    return commonDetails;
+  });
 
-    if (event()?._source.event_type === "alert") {
-      let alert = event()!._source.alert!;
+  const eventDetails = createMemo<any[][] | undefined>(() => {
+    const source = event()?._source;
+    if (!source) {
+      return;
+    }
+
+    if (source.event_type === "alert") {
+      let alert = source.alert!;
       let eventDetails = [
         [
           "Signature",
@@ -554,9 +521,9 @@ export function EventView() {
           </For>,
         ]);
       }
-      setEventDetails(eventDetails);
-    } else if (event()?._source.event_type === "stats") {
-      const stats = event()!._source.stats!;
+      return eventDetails;
+    } else if (source.event_type === "stats") {
+      const stats = source.stats!;
       let eventDetails = [];
       if (stats.uptime) {
         eventDetails.push(["Uptime", stats.uptime]);
@@ -576,9 +543,9 @@ export function EventView() {
       if (stats.detect?.alert) {
         eventDetails.push(["Alerts", stats.detect.alert]);
       }
-      setEventDetails(eventDetails);
-    } else if (event()?._source.event_type === "quic") {
-      const quic = event()!._source.quic!;
+      return eventDetails;
+    } else if (source.event_type === "quic") {
+      const quic = source.quic!;
       const eventDetails: any[][] = [];
       if (quic.sni) {
         eventDetails.push([
@@ -614,17 +581,17 @@ export function EventView() {
       if (quic.extensions?.length) {
         eventDetails.push(["Extensions", quic.extensions.length]);
       }
-      setEventDetails(eventDetails.length ? eventDetails : undefined);
-    } else if (event()?._source.event_type === "dns") {
-      setEventDetails(nonEmpty(dnsDetails(event()!._source.dns!)));
-    } else if (event()?._source.event_type === "tls") {
-      setEventDetails(nonEmpty(tlsDetails(event()!._source.tls!)));
-    } else if (event()?._source.event_type === "ssh") {
-      setEventDetails(nonEmpty(sshDetails(event()!._source.ssh!)));
-    } else if (event()?._source.event_type === "mqtt") {
-      setEventDetails(nonEmpty(mqttDetails(event()!._source.mqtt!)));
-    } else if (event()?._source.event_type === "mdns") {
-      const mdns = event()!._source.mdns!;
+      return eventDetails.length ? eventDetails : undefined;
+    } else if (source.event_type === "dns") {
+      return nonEmpty(dnsDetails(source.dns!));
+    } else if (source.event_type === "tls") {
+      return nonEmpty(tlsDetails(source.tls!));
+    } else if (source.event_type === "ssh") {
+      return nonEmpty(sshDetails(source.ssh!));
+    } else if (source.event_type === "mqtt") {
+      return nonEmpty(mqttDetails(source.mqtt!));
+    } else if (source.event_type === "mdns") {
+      const mdns = source.mdns!;
       const eventDetails: any[][] = [];
       if (mdns.type) {
         eventDetails.push(["Type", mdns.type.toUpperCase()]);
@@ -652,13 +619,13 @@ export function EventView() {
           eventDetails.push([label, <MdnsRecord rr={rr} />]);
         }
       }
-      setEventDetails(eventDetails.length ? eventDetails : undefined);
+      return eventDetails.length ? eventDetails : undefined;
     } else {
       // Generic fallback: show the scalar fields of the object named
       // after the event type (e.g. `tls`, `http`, `flow`) so the
       // details panel isn't empty for types without a specific handler.
-      const eventType = event()?._source.event_type;
-      const obj = eventType ? (event()!._source as any)[eventType] : null;
+      const eventType = source.event_type;
+      const obj = eventType ? (source as any)[eventType] : null;
       if (obj && typeof obj === "object" && !Array.isArray(obj)) {
         const eventDetails: any[][] = [];
         for (const [key, value] of Object.entries(obj)) {
@@ -669,9 +636,9 @@ export function EventView() {
             <SearchLink field={`${eventType}.${key}`} value={value} />,
           ]);
         }
-        setEventDetails(eventDetails.length ? eventDetails : undefined);
+        return eventDetails.length ? eventDetails : undefined;
       } else {
-        setEventDetails(undefined);
+        return undefined;
       }
     }
   });
@@ -831,21 +798,11 @@ export function EventView() {
     rows: { key: string; val: any }[];
   }
 
-  const [displayObjects, setDisplayObjects] = createSignal<DisplayObject[]>([]);
-
-  const [objectColumns, setObjectColumns] = createStore<{
-    col1: DisplayObject[];
-    col2: DisplayObject[];
-  }>({
-    col1: [],
-    col2: [],
-  });
-
-  createEffect(() => {
+  const displayObjects = createMemo(() => {
     let objects: DisplayObject[] = [];
-    if (event()) {
-      let source = event()!._source;
-      for (const key of Object.keys(event()!._source)) {
+    const source = event()?._source;
+    if (source) {
+      for (const key of Object.keys(source)) {
         if (typeof source[key] === "object") {
           const flattened = flattenJson(source[key]);
           if (flattened.length > 0) {
@@ -866,35 +823,37 @@ export function EventView() {
           return 0;
         }
       });
-      setDisplayObjects(objects);
+    }
+    return objects;
+  });
 
-      let card1_len = 0;
-      let card2_len = 0;
-      let card1: DisplayObject[] = [];
-      let card2: DisplayObject[] = [];
+  const objectColumns = createMemo(() => {
+    let card1_len = 0;
+    let card2_len = 0;
+    let card1: DisplayObject[] = [];
+    let card2: DisplayObject[] = [];
 
-      objects.forEach((object) => {
-        if (card1_len === 0 || card1_len < card2_len) {
-          card1.push(object);
-          card1_len += object.rows.length;
-          for (const row of object.rows) {
-            if (row.val.length > 80) {
-              card1_len += Math.ceil(row.val.length / 80);
-            }
-          }
-        } else {
-          card2.push(object);
-          card2_len += object.rows.length;
-          for (const row of object.rows) {
-            if (row.val.length > 80) {
-              card2_len += Math.ceil(row.val.length / 80);
-            }
+    displayObjects().forEach((object) => {
+      if (card1_len === 0 || card1_len < card2_len) {
+        card1.push(object);
+        card1_len += object.rows.length;
+        for (const row of object.rows) {
+          if (row.val.length > 80) {
+            card1_len += Math.ceil(row.val.length / 80);
           }
         }
-      });
+      } else {
+        card2.push(object);
+        card2_len += object.rows.length;
+        for (const row of object.rows) {
+          if (row.val.length > 80) {
+            card2_len += Math.ceil(row.val.length / 80);
+          }
+        }
+      }
+    });
 
-      setObjectColumns({ col1: card1, col2: card2 });
-    }
+    return [card1, card2];
   });
 
   function getServiceLinks(event: EventWrapper): any[] {
@@ -1303,7 +1262,7 @@ export function EventView() {
 
           <History
             history={history()}
-            eventId={eventId()!}
+            eventId={params.id}
             setShowCommentForm={setShowCommentForm}
             showCommentForm={showCommentForm()}
             onChange={refreshEvent}
@@ -1312,14 +1271,14 @@ export function EventView() {
           {/* Never show if there is history, as it embeds a comment form. */}
           <Show when={showCommentForm()}>
             <CommentEntry
-              eventId={eventId()!}
+              eventId={params.id}
               onChange={refreshEvent}
               close={() => setShowCommentForm(false)}
             />
           </Show>
 
           {/* GeoIP */}
-          <Show when={geoIp.source || geoIp.destination}>
+          <Show when={geoIp().source || geoIp().destination}>
             <div class="row mb-2">
               <div class="col">
                 <div class="card">
@@ -1331,20 +1290,20 @@ export function EventView() {
                       }
                     >
                       <tbody>
-                        <Show when={geoIp.source}>
+                        <Show when={geoIp().source}>
                           <tr>
                             <td>
                               <b>Source</b>
                             </td>
-                            <td>{geoIpInfoString(geoIp.source)}</td>
+                            <td>{geoIpInfoString(geoIp().source)}</td>
                           </tr>
                         </Show>
-                        <Show when={geoIp.destination}>
+                        <Show when={geoIp().destination}>
                           <tr>
                             <td>
                               <b>Destination</b>
                             </td>
-                            <td>{geoIpInfoString(geoIp.destination)}</td>
+                            <td>{geoIpInfoString(geoIp().destination)}</td>
                           </tr>
                         </Show>
                       </tbody>
@@ -1368,7 +1327,7 @@ export function EventView() {
                     <Tab eventKey="All" title="All">
                       {/* Object Cards */}
                       <div class="row">
-                        <For each={[objectColumns.col1, objectColumns.col2]}>
+                        <For each={objectColumns()}>
                           {(col) => (
                             <>
                               <div class="col col-sm-12 col-md-6">
@@ -1705,20 +1664,25 @@ function flattenJson(
 }
 
 function PrettyJson(props: any) {
-  let output: any = undefined;
+  let output: HTMLPreElement | undefined;
 
-  // Copy and delete client side private fields.
+  // Keep the event snapshot from mount; omit client-side private fields.
   const json = { ...props.json };
   delete json.__private;
-
-  createEffect(() => {
-    if (output) {
-      output.innerHTML = prettyPrintJson.toHtml(json, {
-        quoteKeys: true,
-        trailingCommas: false,
-      });
-    }
-  });
+  createEffect(
+    on(
+      () =>
+        prettyPrintJson.toHtml(json, {
+          quoteKeys: true,
+          trailingCommas: false,
+        }),
+      (html) => {
+        if (output) {
+          output.innerHTML = html;
+        }
+      },
+    ),
+  );
 
   return (
     <>
@@ -1727,7 +1691,7 @@ function PrettyJson(props: any) {
         class="json-container app-break-anywhere app-pre-wrap app-overflow-hidden"
         id={props.id}
         style={props.style}
-      ></pre>
+      />
     </>
   );
 }
@@ -2176,29 +2140,18 @@ function geoIpInfoString(geo: any) {
 
 function StatsCard(props: { stats: { [key: string]: any } }) {
   const [hideZeros, setHideZeros] = createSignal(false);
-  const [stats, setStats] = createSignal<{ key: string; val: any }[]>([]);
   const [filter, setFilter] = createSignal("");
 
   function toggleHide(e: any) {
     setHideZeros(e.target.checked);
   }
 
-  createEffect(() => {
-    const flattened = flattenJson(props.stats);
-    const filtered = flattened.filter((e) => {
-      if (hideZeros()) {
-        if (e.val === 0) {
-          return false;
-        }
-      }
-      if (filter()) {
-        if (e.key.indexOf(filter()) < 0) {
-          return false;
-        }
-      }
-      return true;
-    });
-    setStats(filtered);
+  const stats = createMemo(() => {
+    const query = filter();
+    const excludeZeros = hideZeros();
+    return flattenJson(props.stats).filter(
+      ({ key, val }) => (!excludeZeros || val !== 0) && key.includes(query),
+    );
   });
 
   return (

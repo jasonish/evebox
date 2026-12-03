@@ -10,6 +10,7 @@ import {
   createSignal,
   For,
   Match,
+  on,
   onCleanup,
   onMount,
   Show,
@@ -136,9 +137,6 @@ export function Alerts() {
     return eventStore.events.slice(offset, offset + getRowCount());
   });
   const [timedOut, setTimedOut] = createSignal(false);
-
-  // For display of the filters. Reactiveness comes from the searchParams.
-  const [filters, setFilters] = createSignal<string[]>(searchParams.f || []);
 
   let toggleSelectAllRef: HTMLInputElement | undefined;
   let bindings: any = null;
@@ -311,41 +309,37 @@ export function Alerts() {
   }
 
   // Fall back a page if a list update empties the current page.
-  createEffect(() => {
-    const offset = getOffset();
-    if (visibleEvents().length === 0 && offset > 0) {
-      logger.log("No more visible events, moving to previous page");
-      setOffset(offset - getRowCount());
-    }
-  });
+  createEffect(
+    on([getOffset, () => visibleEvents().length], ([offset, count]) => {
+      if (count === 0 && offset > 0) {
+        logger.log("No more visible events, moving to previous page");
+        setOffset(offset - getRowCount());
+      }
+    }),
+  );
 
-  createEffect(() => {
-    if (idleTimer.timeout()) {
-      logger.log("Idle timeout, refreshing");
-      refresh();
-    }
-  });
+  createEffect(
+    on(idleTimer.timeout, (timeout) => {
+      if (timeout) {
+        logger.log("Idle timeout, refreshing");
+        refresh();
+      }
+    }),
+  );
 
   // Manage the state of the select all checkbox.
-  createEffect(() => {
-    let checked = false;
-    let indeterminate = false;
-    const selected = getSelectedEvents();
-    if (selected.length === 0) {
-      checked = false;
-      indeterminate = false;
-    } else if (selected.length === visibleEvents().length) {
-      checked = true;
-      indeterminate = false;
-    } else {
-      checked = true;
-      indeterminate = true;
-    }
-    if (toggleSelectAllRef) {
-      toggleSelectAllRef.checked = checked;
-      toggleSelectAllRef.indeterminate = indeterminate;
-    }
-  });
+  createEffect(
+    on(
+      [() => visibleEvents().length, () => getSelectedEvents().length],
+      ([visible, selected]) => {
+        if (toggleSelectAllRef) {
+          toggleSelectAllRef.checked = selected > 0;
+          toggleSelectAllRef.indeterminate =
+            selected > 0 && selected !== visible;
+        }
+      },
+    ),
+  );
 
   function toggleSelected(i: number) {
     const event = visibleEvents()[i];
@@ -354,40 +348,33 @@ export function Alerts() {
     }
   }
 
-  // Effect to subscribe to all actions that should trigger a refresh.
-  createEffect((prev) => {
-    let _options = {
-      // sortBy: searchParams.sortBy,
-      // sortOrder: searchParams.sortOrder,
-      q: searchParams.q,
-      timeRange: TIME_RANGE(),
-      sensor: searchParams.sensor,
-      filters: searchParams.f,
-    };
-    if (prev === undefined) {
-      logger.log("Initial check of sortBy and sortOrder, not refreshing");
-    } else {
-      logger.log("Calling onRefresh as sortBy or sortOrder have changed");
-      refresh();
-    }
-    return true;
-  });
+  // Initial loading is handled separately; these changes refetch the list.
+  createEffect(
+    on(
+      [
+        () => searchParams.q,
+        TIME_RANGE,
+        () => searchParams.sensor,
+        () => searchParams.f,
+      ],
+      () => {
+        refresh();
+      },
+      { defer: true },
+    ),
+  );
 
-  createEffect((prev) => {
-    let sortBy = searchParams.sortBy || DEFAULT_SORTBY;
-    let sortOrder = searchParams.sortOrder || DEFAULT_SORTORDER;
-    if (prev) {
-      console.log("updating sort order");
-      untrack(() => {
+  createEffect(
+    on(
+      [getSortBy, getSortOrder],
+      ([sortBy, sortOrder]) => {
         const events = eventStore.events.slice();
         sortAlerts(events, sortBy, sortOrder);
         updateEventList(events);
-      });
-    } else {
-      console.log("**** IGNORING sort");
-    }
-    return true;
-  });
+      },
+      { defer: true },
+    ),
+  );
 
   function refresh() {
     // Run untracked. Other effects will watch for the required changes and
@@ -684,35 +671,28 @@ export function Alerts() {
       entry = `${op}${what}:${value}`;
     }
 
-    const current = filters();
-    if (!current.includes(entry)) {
-      setSearchParams({ f: [...current, entry] });
-    }
+    setFilters((current) =>
+      current.includes(entry) ? current : [...current, entry],
+    );
   }
 
-  // Getter for searchParams.filters to convert to an array if there
-  // is only one "filters" parameter.
+  // The URL is the source of truth for the filter strip and queries.
   const getFilters = createMemo(() => {
-    let filters = searchParams.f || [];
+    const filters = searchParams.f;
+    return Array.isArray(filters) ? filters : filters ? [filters] : [];
+  });
 
-    if (!Array.isArray(filters)) {
-      return [filters];
-    } else {
-      return filters;
+  function setFilters(update: string[] | ((filters: string[]) => string[])) {
+    const current = getFilters();
+    const next = typeof update === "function" ? update([...current]) : update;
+    if (
+      next.length === current.length &&
+      next.every((filter, index) => filter === current[index])
+    ) {
+      return;
     }
-  });
-
-  // Effect to update the filter strip based on the filters in the query string.
-  createEffect(() => {
-    setFilters(getFilters());
-  });
-
-  // Effect to update the query parameters when the filters signal updates.
-  createEffect(() => {
-    setSearchParams({
-      f: filters().length == 0 ? undefined : filters(),
-    });
-  });
+    setSearchParams({ f: next.length ? next : undefined });
+  }
 
   function updateSort(key: string) {
     console.log("Sorting by " + key);
@@ -908,8 +888,8 @@ export function Alerts() {
         </div>
 
         {/* Filter strip. */}
-        <Show when={filters().length > 0}>
-          <FilterStrip filters={filters} setFilters={setFilters} />
+        <Show when={getFilters().length > 0}>
+          <FilterStrip filters={getFilters} setFilters={setFilters} />
         </Show>
 
         <div
@@ -1373,16 +1353,10 @@ function PagerRow(props: {
   setOffset: any;
   timedOut?: boolean;
 }) {
-  const [first, setFirst] = createSignal(props.offset + 1);
-  const [last, setLast] = createSignal(props.offset + getRowCount());
-
-  createEffect(() => {
-    setFirst(props.offset + 1);
-    if (props.offset + 1 + getRowCount() < props.events.length) {
-      setLast(props.offset + getRowCount());
-    } else {
-      setLast(props.events.length);
-    }
+  const first = createMemo(() => props.offset + 1);
+  const last = createMemo(() => {
+    const end = props.offset + getRowCount();
+    return end + 1 < props.events.length ? end : props.events.length;
   });
 
   function gotoOlder() {
@@ -1403,13 +1377,12 @@ function PagerRow(props: {
     </div>
   );
 
-  createEffect(() => {
-    const tooltipTriggerList = document.querySelectorAll(
+  onMount(() => {
+    for (const trigger of document.querySelectorAll(
       '[data-bs-toggle="tooltip"]',
-    );
-    const tooltipList = [...tooltipTriggerList].map(
-      (tooltipTriggerEl) => new bootstrap.Tooltip(tooltipTriggerEl),
-    );
+    )) {
+      new bootstrap.Tooltip(trigger);
+    }
   });
 
   return (
