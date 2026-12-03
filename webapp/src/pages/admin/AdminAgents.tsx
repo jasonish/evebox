@@ -246,8 +246,19 @@ function CopyButton(props: { text: string }) {
 }
 
 export function AdminAgents() {
-  // A failed poll keeps the last good rows under the warning banner.
-  const agents = createFetch(fetchAgents);
+  // Keep the last good rows, but update the warning on every completion.
+  // A slow poll may fail after the timer has already started the next one.
+  const [fetchError, setFetchError] = createSignal(false);
+  const agents = createFetch(async () => {
+    try {
+      const data = await fetchAgents();
+      setFetchError(false);
+      return data;
+    } catch (error) {
+      setFetchError(true);
+      throw error;
+    }
+  });
 
   // The routing table under edit: a deep clone of the loaded table,
   // compared against it to enable Save/Reset.
@@ -513,7 +524,7 @@ export function AdminAgents() {
         subtitle="Remote EveBox agents, their authentication keys, and source routing."
       />
 
-      <Show when={agents.error()}>
+      <Show when={fetchError()}>
         <div class="alert alert-warning">
           Failed to load agents, will keep trying.
         </div>
