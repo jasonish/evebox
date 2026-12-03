@@ -137,12 +137,15 @@ export function Events() {
     console.log("Events.onMount");
     keybindings = tinykeys(window, {
       j: () => {
-        setCursor((c) => (c < events().length - 1 ? c + 1 : c));
-        scrollToClass("event-row", cursor());
+        const current = cursor();
+        const next = current < events().length - 1 ? current + 1 : current;
+        setCursor(next);
+        scrollToClass("event-row", next);
       },
       k: () => {
-        setCursor((c) => (c > 0 ? c - 1 : 0));
-        scrollToClass("event-row", cursor());
+        const next = Math.max(0, cursor() - 1);
+        setCursor(next);
+        scrollToClass("event-row", next);
       },
       o: () => {
         const event = events()[cursor()];
