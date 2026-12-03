@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: (C) 2023 Jason Ish <jason@codemonkey.net>
 // SPDX-License-Identifier: MIT
 
-import { A, useLocation, useNavigate, useParams } from "@solidjs/router";
+import { useLocation, useNavigate, useParams } from "@solidjs/router";
+import { Link, NavLink } from "./ui/Link";
 import { Top } from "./Top";
 import {
   createEffect,
@@ -462,9 +463,9 @@ export function EventView() {
           <SearchLink field={"@ip"} value={source.src_ip}>
             {formatAddressWithPort(source.src_ip, source.src_port)}
           </SearchLink>
-          <A class={"ps-1"} href={`/dashboards/address/${source.src_ip}`}>
+          <Link class={"ps-1"} href={`/dashboards/address/${source.src_ip}`}>
             <BiInfoCircle class={"bi-inline"} />
-          </A>
+          </Link>
         </>,
       ]);
     }
@@ -475,9 +476,9 @@ export function EventView() {
           <SearchLink field={"@ip"} value={source.dest_ip}>
             {formatAddressWithPort(source.dest_ip, source.dest_port)}
           </SearchLink>
-          <A class={"ps-1"} href={`/dashboards/address/${source.dest_ip}`}>
+          <Link class={"ps-1"} href={`/dashboards/address/${source.dest_ip}`}>
             <BiInfoCircle class={"bi-inline"} />
-          </A>
+          </Link>
         </>,
       ]);
     }
@@ -818,7 +819,7 @@ export function EventView() {
         `@to:"${event()?._metadata?.max_timestamp}"`,
       ];
       const url = "/events?q=" + parts.map(encodeURIComponent).join("+");
-      return <A href={url}>{props.children}</A>;
+      return <Link href={url}>{props.children}</Link>;
     } else {
       return <></>;
     }
@@ -913,7 +914,7 @@ export function EventView() {
         if (serviceLinks.length > 0) {
           serviceLinks.push(" | ");
         }
-        serviceLinks.push(<A href={url}>{service.name}</A>);
+        serviceLinks.push(<Link href={url}>{service.name}</Link>);
       }
     }
 
@@ -1110,7 +1111,7 @@ export function EventView() {
                   <Show when={pcapSources()?.length}>
                     <hr class="dropdown-divider" />
                   </Show>
-                  <A
+                  <NavLink
                     class={"dropdown-item"}
                     href={
                       event()
@@ -1121,7 +1122,7 @@ export function EventView() {
                     }
                   >
                     Custom PCAP Download…
-                  </A>
+                  </NavLink>
                 </div>
               </div>
             </Show>
