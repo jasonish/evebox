@@ -5,11 +5,11 @@
 // output.
 
 import { createEffect, createSignal, For, on, Show } from "solid-js";
-import { Button, ButtonGroup, Dropdown, Spinner } from "solid-bootstrap";
 import { API } from "./api";
 import { addError } from "./Notifications";
 import { EventSource } from "./types";
 import { FilePreviewModal } from "./FilePreview";
+import "./ui/bootstrap";
 
 // A file referenced by an event that may be in a file store.
 export interface EventFile {
@@ -115,10 +115,8 @@ export function FileActions(props: {
 
   const spinner = () => (
     <Show when={pending()}>
-      <Spinner
-        as="span"
-        animation="border"
-        size="sm"
+      <span
+        class="spinner-border spinner-border-sm"
         role="status"
         aria-hidden="true"
       />{" "}
@@ -130,58 +128,84 @@ export function FileActions(props: {
       <Show
         when={props.files.length > 1}
         fallback={
-          <Dropdown as={ButtonGroup} align={"end"}>
-            <Button
+          <div class="dropdown btn-group" role="group">
+            <button
+              type="button"
+              class="btn btn-primary"
               style={props.style}
               title={`${props.files[0]?.filename ?? ""}\nSHA256: ${props.files[0]?.sha256}`}
               onClick={() => setPreviewing(props.files[0])}
             >
               {spinner()}
               Preview
-            </Button>
-            <Dropdown.Toggle split style={props.style} disabled={pending()}>
+            </button>
+            <button
+              type="button"
+              class="btn btn-primary dropdown-toggle dropdown-toggle-split"
+              style={props.style}
+              disabled={pending()}
+              data-bs-toggle="dropdown"
+              aria-expanded="false"
+            >
               <span class={"visually-hidden"}>File actions</span>
-            </Dropdown.Toggle>
-            <Dropdown.Menu>
-              <Dropdown.Item onClick={() => download(props.files[0])}>
+            </button>
+            <div class="dropdown-menu dropdown-menu-end">
+              <button
+                type="button"
+                class="dropdown-item"
+                onClick={() => download(props.files[0])}
+              >
                 Download
-              </Dropdown.Item>
-            </Dropdown.Menu>
-          </Dropdown>
+              </button>
+            </div>
+          </div>
         }
       >
-        <Dropdown class={"d-inline-block"} align={"end"}>
-          <Dropdown.Toggle style={props.style}>
+        <div class="dropdown d-inline-block">
+          <button
+            type="button"
+            class="btn btn-primary dropdown-toggle"
+            style={props.style}
+            data-bs-toggle="dropdown"
+            aria-expanded="false"
+          >
             {spinner()}
             Files
-          </Dropdown.Toggle>
-          <Dropdown.Menu>
+          </button>
+          <div class="dropdown-menu dropdown-menu-end">
             <For each={props.files}>
               {(file, i) => (
                 <>
                   <Show when={i() > 0}>
-                    <Dropdown.Divider />
+                    <hr class="dropdown-divider" />
                   </Show>
-                  <Dropdown.Header
-                    class={"text-break"}
+                  <div
+                    class="dropdown-header text-break"
+                    role="heading"
                     title={`SHA256: ${file.sha256}`}
                   >
                     {describe(file)}
-                  </Dropdown.Header>
-                  <Dropdown.Item onClick={() => setPreviewing(file)}>
+                  </div>
+                  <button
+                    type="button"
+                    class="dropdown-item"
+                    onClick={() => setPreviewing(file)}
+                  >
                     Preview
-                  </Dropdown.Item>
-                  <Dropdown.Item
+                  </button>
+                  <button
+                    type="button"
+                    class="dropdown-item"
                     disabled={pending()}
                     onClick={() => download(file)}
                   >
                     Download
-                  </Dropdown.Item>
+                  </button>
                 </>
               )}
             </For>
-          </Dropdown.Menu>
-        </Dropdown>
+          </div>
+        </div>
       </Show>
       <FilePreviewModal
         eventId={props.eventId}
