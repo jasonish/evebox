@@ -3,7 +3,7 @@
 
 import { createStore } from "solid-js/store";
 import * as api from "../../api";
-import { Show, createEffect, createMemo } from "solid-js";
+import { Show, createEffect, createMemo, on } from "solid-js";
 import { createFetch } from "../../ui/createFetch";
 import { distributionName, serverConfig } from "../../config";
 import { AdminPageHeader } from "./AdminLayout";
@@ -85,26 +85,29 @@ export function Admin() {
   const [localRetentionSizeSettings, setLocalRetentionSizeSettings] =
     createStore<RetentionSettings>(defaultRetentionSizeSettings());
 
-  createEffect(() => {
-    const settings = autoArchiveSettings.data();
-    if (settings) {
-      setLocalAutoArchiveSettings(settings);
-    }
-  });
+  createEffect(
+    on(autoArchiveSettings.data, (settings) => {
+      if (settings) {
+        setLocalAutoArchiveSettings(settings);
+      }
+    }),
+  );
 
-  createEffect(() => {
-    const settings = retentionSettings.data();
-    if (settings) {
-      setLocalRetentionSettings(settings);
-    }
-  });
+  createEffect(
+    on(retentionSettings.data, (settings) => {
+      if (settings) {
+        setLocalRetentionSettings(settings);
+      }
+    }),
+  );
 
-  createEffect(() => {
-    const settings = retentionSizeSettings.data();
-    if (settings) {
-      setLocalRetentionSizeSettings(settings);
-    }
-  });
+  createEffect(
+    on(retentionSizeSettings.data, (settings) => {
+      if (settings) {
+        setLocalRetentionSizeSettings(settings);
+      }
+    }),
+  );
 
   const archiveSettingsModified = createMemo(() => {
     return (

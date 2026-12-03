@@ -8,6 +8,7 @@ import {
   createEffect,
   createResource,
   createSignal,
+  on,
 } from "solid-js";
 import { API } from "../../api";
 import { AdminPageHeader } from "./AdminLayout";
@@ -18,9 +19,7 @@ export function AdminFilters() {
   const [showRaw, setShowRaw] = createSignal(false);
   let filterRef: any = undefined;
 
-  createEffect(() => {
-    setFilters(filters());
-  });
+  createEffect(on(filters, (value) => setFilters(value)));
 
   const onFilterChange = () => {
     const filterString = filterRef?.value;
