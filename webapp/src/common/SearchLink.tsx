@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: (C) 2023 Jason Ish <jason@codemonkey.net>
 // SPDX-License-Identifier: MIT
 
-import { A } from "@solidjs/router";
+import { Link } from "../ui/Link";
 
 export function SearchLink(props: {
   children?: any;
@@ -36,13 +36,16 @@ export function SearchLink(props: {
       break;
   }
   return (
-    <A href={`/events?q=${q}`} class={props.class} target={props.target}>
+    <Link href={`/events?q=${q}`} class={props.class} target={props.target}>
       {props.children ?? String(props.value)}
-    </A>
+    </Link>
   );
 }
 
 export function RawSearchLink(props: { children: any; q: string }) {
-  const encoded = encodeURIComponent(props.q);
-  return <A href={`/events?q=${encoded}`}>{props.children}</A>;
+  return (
+    <Link href={`/events?q=${encodeURIComponent(props.q)}`}>
+      {props.children}
+    </Link>
+  );
 }

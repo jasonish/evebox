@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: (C) 2023 Jason Ish <jason@codemonkey.net>
 // SPDX-License-Identifier: MIT
 
-import { A, useNavigate, useSearchParams } from "@solidjs/router";
+import { useNavigate, useSearchParams } from "@solidjs/router";
 import {
   createEffect,
   createSignal,
@@ -20,7 +20,7 @@ import * as api from "./api";
 import { GIT_REV } from "./gitrev";
 import { serverConfig } from "./config";
 import { IS_AUTHENTICATED } from "./global";
-import { hashHref } from "./ui/Link";
+import { hashHref, NavLink } from "./ui/Link";
 import "./ui/bootstrap";
 
 export const [showHelp, setShowHelp] = createSignal(false);
@@ -247,29 +247,29 @@ export function Top(props: {
           >
             <div class="navbar-nav me-auto">
               <div class="nav-item">
-                <A href="/inbox" class="nav-link">
+                <NavLink href="/inbox" class="nav-link">
                   Inbox
-                </A>
+                </NavLink>
               </div>
               <div class="nav-item">
-                <A href="/escalated" class="nav-link">
+                <NavLink href="/escalated" class="nav-link">
                   Escalated
-                </A>
+                </NavLink>
               </div>
               <div class="nav-item">
-                <A href="/alerts" class="nav-link">
+                <NavLink href="/alerts" class="nav-link">
                   Alerts
-                </A>
+                </NavLink>
               </div>
               <div class="nav-item">
-                <A href="/stats" class="nav-link">
+                <NavLink href="/stats" class="nav-link">
                   Stats
-                </A>
+                </NavLink>
               </div>
               <div class="nav-item">
-                <A href="/events" class="nav-link">
+                <NavLink href="/events" class="nav-link">
                   Events
-                </A>
+                </NavLink>
               </div>
               <div class="nav-item dropdown">
                 <button
@@ -281,30 +281,30 @@ export function Top(props: {
                   Dashboards
                 </button>
                 <div class="dropdown-menu">
-                  <A href="/dashboards/overview" class="dropdown-item">
+                  <NavLink href="/dashboards/overview" class="dropdown-item">
                     Overview
-                  </A>
-                  <A href="/dashboards/alerts" class="dropdown-item">
+                  </NavLink>
+                  <NavLink href="/dashboards/alerts" class="dropdown-item">
                     Alerts
-                  </A>
-                  <A href="/dashboards/dhcp" class="dropdown-item">
+                  </NavLink>
+                  <NavLink href="/dashboards/dhcp" class="dropdown-item">
                     DHCP
-                  </A>
-                  <A href="/dashboards/dns" class="dropdown-item">
+                  </NavLink>
+                  <NavLink href="/dashboards/dns" class="dropdown-item">
                     DNS
-                  </A>
-                  <A href="/dashboards/http" class="dropdown-item">
+                  </NavLink>
+                  <NavLink href="/dashboards/http" class="dropdown-item">
                     HTTP
-                  </A>
-                  <A href="/dashboards/ssh" class="dropdown-item">
+                  </NavLink>
+                  <NavLink href="/dashboards/ssh" class="dropdown-item">
                     SSH
-                  </A>
-                  <A href="/dashboards/tls" class="dropdown-item">
+                  </NavLink>
+                  <NavLink href="/dashboards/tls" class="dropdown-item">
                     TLS
-                  </A>
-                  <A href="/dashboards/anomalies" class="dropdown-item">
+                  </NavLink>
+                  <NavLink href="/dashboards/anomalies" class="dropdown-item">
                     Anomalies
-                  </A>
+                  </NavLink>
                 </div>
               </div>
               {/* Unlabelled menu for views that don't warrant their own top-level item. */}
@@ -319,12 +319,12 @@ export function Top(props: {
                 </button>
                 <div class="dropdown-menu">
                   <Show when={serverConfig()?.mode !== "oneshot"}>
-                    <A href="/live" class="dropdown-item">
+                    <NavLink href="/live" class="dropdown-item">
                       Live
-                    </A>
-                    <A href="/top" class="dropdown-item">
+                    </NavLink>
+                    <NavLink href="/top" class="dropdown-item">
                       Top
-                    </A>
+                    </NavLink>
                   </Show>
                 </div>
               </div>
@@ -392,17 +392,17 @@ export function Top(props: {
                 </button>
                 <div class="dropdown-menu dropdown-menu-end">
                   <Show when={serverConfig()?.pcap != null}>
-                    <A href="/pcap" class="dropdown-item">
+                    <NavLink href="/pcap" class="dropdown-item">
                       PCAP
-                    </A>
+                    </NavLink>
                     <hr class="dropdown-divider" />
                   </Show>
-                  <A href="/settings" class="dropdown-item">
+                  <NavLink href="/settings" class="dropdown-item">
                     Settings
-                  </A>
-                  <A href="/admin" class="dropdown-item">
+                  </NavLink>
+                  <NavLink href="/admin" class="dropdown-item">
                     Admin
-                  </A>
+                  </NavLink>
                   <Show when={IS_AUTHENTICATED()}>
                     <button
                       type="button"
