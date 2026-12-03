@@ -11,15 +11,7 @@ import {
   Show,
 } from "solid-js";
 import { useSearchParams } from "@solidjs/router";
-import {
-  Button,
-  Col,
-  Container,
-  Dropdown,
-  Form,
-  Row,
-  Spinner,
-} from "solid-bootstrap";
+import "./ui/bootstrap";
 import { API, getEventById } from "./api";
 import { serverConfig } from "./config";
 import { pcapFormatPreference } from "./preferences";
@@ -359,37 +351,48 @@ function PresetTextField(props: {
 }) {
   const controlId = createUniqueId();
   return (
-    <Form.Group class={"mb-3"} controlId={controlId}>
-      <Form.Label>{props.label}</Form.Label>
-      <div class={"d-flex gap-2"}>
-        <Form.Control
-          type={"text"}
+    <div class="mb-3">
+      <label class="form-label" for={controlId}>
+        {props.label}
+      </label>
+      <div class="d-flex gap-2">
+        <input
+          id={controlId}
+          class="form-control"
+          type="text"
           value={props.value}
           onInput={(e) => props.setValue(e.currentTarget.value)}
           placeholder={props.placeholder}
         />
-        <Dropdown>
-          <Dropdown.Toggle
-            variant={"outline-secondary"}
+        <div class="dropdown">
+          <button
+            type="button"
+            class="btn btn-outline-secondary dropdown-toggle"
+            data-bs-toggle="dropdown"
+            aria-expanded="false"
             aria-label={`${props.label} presets`}
           >
             Preset
-          </Dropdown.Toggle>
-          <Dropdown.Menu align={"end"}>
+          </button>
+          <div class="dropdown-menu dropdown-menu-end">
             <For each={props.presets}>
               {(p) => (
-                <Dropdown.Item onClick={() => props.setValue(p)}>
+                <button
+                  type="button"
+                  class="dropdown-item"
+                  onClick={() => props.setValue(p)}
+                >
                   {p}
-                </Dropdown.Item>
+                </button>
               )}
             </For>
-          </Dropdown.Menu>
-        </Dropdown>
+          </div>
+        </div>
       </div>
       <Show when={props.help}>
-        <Form.Text>{props.help}</Form.Text>
+        <small class="form-text">{props.help}</small>
       </Show>
-    </Form.Group>
+    </div>
   );
 }
 
@@ -435,22 +438,21 @@ function PcapDownloadButton(props: {
   onCancel: () => void;
 }) {
   return (
-    <Button
-      variant={"primary"}
+    <button
+      type="button"
+      class="btn btn-primary"
       disabled={!props.pending && props.disabled}
       onClick={() => (props.pending ? props.onCancel() : props.onDownload())}
     >
       <Show when={props.pending} fallback={"Download"}>
-        <Spinner
-          as={"span"}
-          animation={"border"}
-          size={"sm"}
-          role={"status"}
-          aria-hidden={"true"}
+        <span
+          class="spinner-border spinner-border-sm"
+          role="status"
+          aria-hidden="true"
         />{" "}
         Cancel…
       </Show>
-    </Button>
+    </button>
   );
 }
 
@@ -477,45 +479,54 @@ function PcapFilterFields(props: {
   const formatId = createUniqueId();
   return (
     <>
-      <Form.Group class={"mb-3"} controlId={filterId}>
-        <Form.Label>PCAP filter</Form.Label>
-        <Form.Control
-          as={"textarea"}
+      <div class="mb-3">
+        <label class="form-label" for={filterId}>
+          PCAP filter
+        </label>
+        <textarea
+          id={filterId}
+          class="form-control"
           rows={2}
-          class={"font-monospace"}
           value={props.filter}
           onInput={(e) => props.setFilter(e.currentTarget.value)}
           placeholder={"PCAP filter… (empty matches all packets)"}
         />
         <Show when={props.event}>
-          <Button
-            variant={"link"}
-            size={"sm"}
-            class={"p-0 mt-1 text-decoration-none"}
+          <button
+            type="button"
+            class="btn btn-link btn-sm p-0 mt-1 text-decoration-none"
             onClick={() => props.setFilter(buildFlowFilter(props.event!))}
           >
             ↳ Use this event's flow
-          </Button>
+          </button>
         </Show>
-      </Form.Group>
-      <Form.Group class={"mb-3"} controlId={startId}>
-        <Form.Label>Start time</Form.Label>
-        <Form.Control
-          type={"datetime-local"}
+      </div>
+      <div class="mb-3">
+        <label class="form-label" for={startId}>
+          Start time
+        </label>
+        <input
+          id={startId}
+          class="form-control"
+          type="datetime-local"
           step={1}
           value={props.start}
           onInput={(e) => props.setStart(e.currentTarget.value)}
         />
-      </Form.Group>
+      </div>
       <DurationField
         label={"Duration"}
         value={props.duration}
         setValue={props.setDuration}
       />
       <MaxSizeField value={props.maxSize} setValue={props.setMaxSize} />
-      <Form.Group class={"mb-3"} controlId={formatId}>
-        <Form.Label>Format</Form.Label>
-        <Form.Select
+      <div class="mb-3">
+        <label class="form-label" for={formatId}>
+          Format
+        </label>
+        <select
+          id={formatId}
+          class="form-select"
           value={props.format}
           onChange={(e) =>
             props.setFormat(
@@ -525,11 +536,11 @@ function PcapFilterFields(props: {
         >
           <option value={"pcap"}>pcap</option>
           <option value={"pcapng"}>pcapng (with event details)</option>
-        </Form.Select>
-        <Form.Text>
+        </select>
+        <small class="form-text">
           <PcapngHelp />
-        </Form.Text>
-      </Form.Group>
+        </small>
+      </div>
     </>
   );
 }
@@ -662,9 +673,9 @@ export function PcapDownload() {
   return (
     <>
       <Top />
-      <Container class={"mt-4"}>
-        <Row class={"justify-content-center"}>
-          <Col sm={12} md={10} lg={8} xl={6}>
+      <div class="container mt-4">
+        <div class="row justify-content-center">
+          <div class="col-sm-12 col-md-10 col-lg-8 col-xl-6">
             <div class={"card"}>
               <div class={"card-header"}>Download PCAP</div>
               <div class={"card-body"}>
@@ -704,9 +715,13 @@ export function PcapDownload() {
                     </div>
                   </Show>
                   <Show when={sources().length > 0}>
-                    <Form.Group class={"mb-3"} controlId={sourceId}>
-                      <Form.Label>Capture source</Form.Label>
-                      <Form.Select
+                    <div class="mb-3">
+                      <label class="form-label" for={sourceId}>
+                        Capture source
+                      </label>
+                      <select
+                        id={sourceId}
+                        class="form-select"
                         value={source()}
                         onChange={(e) => setSource(e.currentTarget.value)}
                       >
@@ -726,14 +741,14 @@ export function PcapDownload() {
                             </option>
                           )}
                         </For>
-                      </Form.Select>
+                      </select>
                       <Show when={!automaticSourceAvailable()}>
-                        <Form.Text class={"text-muted"}>
+                        <small class="form-text text-muted">
                           {automaticSource().reason} Select a source for a
                           custom capture.
-                        </Form.Text>
+                        </small>
                       </Show>
-                    </Form.Group>
+                    </div>
                   </Show>
                   <PcapFilterFields
                     filter={filter()}
@@ -761,9 +776,9 @@ export function PcapDownload() {
                 </Show>
               </div>
             </div>
-          </Col>
-        </Row>
-      </Container>
+          </div>
+        </div>
+      </div>
     </>
   );
 }

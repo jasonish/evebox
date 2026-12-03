@@ -15,7 +15,6 @@ import {
   Switch,
 } from "solid-js";
 import { EventWrapper } from "./types";
-import { Button, Col, Container, Form, Row } from "solid-bootstrap";
 import { useNavigate, useSearchParams } from "@solidjs/router";
 import { formatEventDescription } from "./formatters";
 import { BiCaretRightFill, BiDashCircle, BiPlusCircle } from "./icons";
@@ -389,7 +388,7 @@ export function Events() {
   return (
     <>
       <Top disableRange />
-      <Container fluid>
+      <div class="container-fluid">
         <Show
           when={
             serverConfig()?.mode === "oneshot" && eventTypeCounts().length > 0
@@ -404,7 +403,7 @@ export function Events() {
           />
         </Show>
 
-        <Row>
+        <div class="row">
           <div class="col-auto mt-2 d-flex flex-wrap align-items-center gap-2">
             <RefreshButton loading={isLoading()} refresh={refreshEvents} />
             <div class="d-inline-flex">
@@ -425,10 +424,10 @@ export function Events() {
             </div>
           </div>
 
-          <Col class={"mt-2"}>
-            <Form
+          <div class="col mt-2">
+            <form
               class="input-group"
-              onsubmit={(e) => {
+              onSubmit={(e) => {
                 e.preventDefault();
                 setSearchParams({ q: e.currentTarget.searchInput.value });
                 const inputs = e.currentTarget.getElementsByTagName("input");
@@ -467,15 +466,15 @@ export function Events() {
               >
                 Clear
               </button>
-            </Form>
-          </Col>
-        </Row>
+            </form>
+          </div>
+        </div>
 
         <Show when={filters().length != 0}>
           <FilterStrip filters={filters} setFilters={setFilters} />
         </Show>
 
-        <Row>
+        <div class="row">
           <div class={"col-md-6 col-sm-12 mt-2 me-auto"}></div>
           <div class={"col-md-6 col-sm-12 mt-2"}>
             <div class={"float-end"}>
@@ -513,10 +512,10 @@ export function Events() {
               </button>
             </div>
           </div>
-        </Row>
+        </div>
 
-        <Row>
-          <Col class={"mt-2"}>
+        <div class="row">
+          <div class="col mt-2">
             <Transition name={"fade"}>
               {events().length > 0 && (
                 <div>
@@ -637,17 +636,17 @@ export function Events() {
                                   </Switch>
 
                                   <Show when={showArchiveButton(event)}>
-                                    <Button
-                                      variant="secondary"
-                                      class="float-end"
-                                      style={"margin-top: 4px;"}
-                                      onclick={(e) => {
+                                    <button
+                                      type="button"
+                                      class="btn btn-secondary float-end"
+                                      style={{ "margin-top": "4px" }}
+                                      onClick={(e) => {
                                         e.stopPropagation();
                                         archive(i());
                                       }}
                                     >
                                       Archive
-                                    </Button>
+                                    </button>
                                   </Show>
                                 </td>
                               </tr>
@@ -660,9 +659,9 @@ export function Events() {
                 </div>
               )}
             </Transition>
-          </Col>
-        </Row>
-      </Container>
+          </div>
+        </div>
+      </div>
     </>
   );
 }

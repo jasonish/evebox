@@ -12,6 +12,7 @@
 import {
   createMemo,
   createSignal,
+  createUniqueId,
   For,
   Match,
   onCleanup,
@@ -19,7 +20,6 @@ import {
   Show,
   Switch,
 } from "solid-js";
-import { Button, Modal, Nav, Spinner } from "solid-bootstrap";
 import { API } from "./api";
 import { downloadFile, EventFile, fileErrorMessage } from "./FileDownload";
 import { formatBytes } from "./formatters";
@@ -43,6 +43,7 @@ import {
   StringTag,
 } from "./fileview/strings";
 import { fileWarnings } from "./fileview/warnings";
+import { Modal } from "./ui/Modal";
 
 // Hex lines per <pre> block.
 const HEX_BLOCK_LINES = 256;
@@ -51,7 +52,14 @@ const MAX_STRING_ROWS = 2000;
 // Entropy above which data is likely compressed, encrypted or packed.
 const HIGH_ENTROPY = 7.2;
 
-type Tab = "info" | "hex" | "text" | "strings";
+const PREVIEW_TABS = [
+  { key: "info", label: "Info" },
+  { key: "hex", label: "Hex" },
+  { key: "text", label: "Text" },
+  { key: "strings", label: "Strings" },
+] as const;
+
+type Tab = (typeof PREVIEW_TABS)[number]["key"];
 
 // The event's record for a file: its fileinfo, or the matching entry of
 // an alert's files array.
@@ -155,6 +163,9 @@ function PreviewContent(props: {
   const [error, setError] = createSignal<string | null>(null);
   const [tab, setTab] = createSignal<Tab | null>(null);
   const [downloading, setDownloading] = createSignal(false);
+  const id = createUniqueId();
+  const tabId = (key: Tab) => `${id}-tab-${key}`;
+  const panelId = `${id}-panel`;
 
   const controller = new AbortController();
   onCleanup(() => controller.abort());
@@ -194,11 +205,9 @@ function PreviewContent(props: {
 
   return (
     <>
-      <Modal.Header closeButton>
+      <div class="modal-header">
         <div class="w-100 overflow-hidden">
-          <Modal.Title as="h5" class="text-break">
-            {title()}
-          </Modal.Title>
+          <h5 class="modal-title text-break">{title()}</h5>
           <div class="small text-muted">
             <Show when={size() !== undefined}>
               <div>{formatBytes(size()!, true)}</div>
@@ -212,61 +221,69 @@ function PreviewContent(props: {
             </Show>
           </div>
         </div>
-      </Modal.Header>
-      <Modal.Body>
+        <button
+          type="button"
+          class="btn-close"
+          aria-label="Close"
+          onClick={() => props.onClose()}
+        />
+      </div>
+      <div class="modal-body">
         <Switch>
           <Match when={error()}>
             <div class="alert alert-danger mb-0">{error()}</div>
           </Match>
           <Match when={tab() === null}>
             <div class="text-center p-3">
-              <Spinner animation="border" role="status" />
+              <div class="spinner-border" role="status" />
             </div>
           </Match>
           <Match when={tab()}>
-            <Nav
-              variant="tabs"
-              class="mb-2"
-              activeKey={tab()!}
-              onSelect={(key) => key && setTab(key as Tab)}
-            >
-              <Nav.Item>
-                <Nav.Link eventKey="info">Info</Nav.Link>
-              </Nav.Item>
-              <Nav.Item>
-                <Nav.Link eventKey="hex">Hex</Nav.Link>
-              </Nav.Item>
-              <Nav.Item>
-                <Nav.Link eventKey="text">Text</Nav.Link>
-              </Nav.Item>
-              <Nav.Item>
-                <Nav.Link eventKey="strings">Strings</Nav.Link>
-              </Nav.Item>
-            </Nav>
-            <Switch>
-              <Match when={tab() === "info"}>
-                <InfoView
-                  data={data()}
-                  allLoaded={allLoaded()}
-                  source={source()}
-                  record={record()}
-                  event={props.event}
-                />
-              </Match>
-              <Match when={tab() === "hex"}>
-                <HexView data={data()} total={total()} />
-              </Match>
-              <Match when={tab() === "text"}>
-                <TextView data={data()} total={total()} />
-              </Match>
-              <Match when={tab() === "strings"}>
-                <StringsView data={data()} allLoaded={allLoaded()} />
-              </Match>
-            </Switch>
+            <div class="nav nav-tabs mb-2" role="tablist">
+              <For each={PREVIEW_TABS}>
+                {({ key, label }) => (
+                  <div class="nav-item" role="presentation">
+                    <button
+                      type="button"
+                      role="tab"
+                      id={tabId(key)}
+                      class={tab() === key ? "nav-link active" : "nav-link"}
+                      aria-controls={panelId}
+                      aria-selected={tab() === key ? "true" : "false"}
+                      onClick={() => setTab(key)}
+                    >
+                      {label}
+                    </button>
+                  </div>
+                )}
+              </For>
+            </div>
+            <div role="tabpanel" id={panelId} aria-labelledby={tabId(tab()!)}>
+              <Switch>
+                <Match when={tab() === "info"}>
+                  <InfoView
+                    data={data()}
+                    allLoaded={allLoaded()}
+                    source={source()}
+                    record={record()}
+                    event={props.event}
+                  />
+                </Match>
+                <Match when={tab() === "hex"}>
+                  <HexView data={data()} total={total()} />
+                </Match>
+                <Match when={tab() === "text"}>
+                  <TextView data={data()} total={total()} />
+                </Match>
+                <Match when={tab() === "strings"}>
+                  <StringsView data={data()} allLoaded={allLoaded()} />
+                </Match>
+              </Switch>
+            </div>
           </Match>
         </Switch>
-      </Modal.Body>
-      <Modal.Footer>
+      </div>
+      <div class="modal-footer">
         <Show when={!error() && tab() !== null}>
           <span class="text-muted me-auto">
             <Show
@@ -279,21 +296,28 @@ function PreviewContent(props: {
             </Show>
           </span>
         </Show>
-        <Button variant="primary" disabled={downloading()} onClick={download}>
+        <button
+          type="button"
+          class="btn btn-primary"
+          disabled={downloading()}
+          onClick={download}
+        >
           <Show when={downloading()}>
-            <Spinner
-              as="span"
-              animation="border"
-              size="sm"
+            <span
+              class="spinner-border spinner-border-sm"
               aria-hidden="true"
             />{" "}
           </Show>
           Download
-        </Button>
-        <Button variant="secondary" onClick={props.onClose}>
+        </button>
+        <button
+          type="button"
+          class="btn btn-secondary"
+          onClick={() => props.onClose()}
+        >
           Close
-        </Button>
-      </Modal.Footer>
+        </button>
+      </div>
     </>
   );
 }
