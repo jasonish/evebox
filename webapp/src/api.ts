@@ -1043,54 +1043,46 @@ export namespace API {
     return { truncated: truncated };
   }
 
-  let ES_TRACKER: EventSource[] = [];
-
-  export async function cancelAllSse() {
-    while (ES_TRACKER.length > 0) {
-      const es = ES_TRACKER.pop();
-      if (es) {
-        es.close();
-      }
-    }
+  // One group per mounted dashboard. All streams in a refresh share a token;
+  // replacing it closes that generation's streams without touching other pages.
+  export function createSseGroup() {
+    let generation: AbortController | undefined;
+    const cancelAllSse = () => generation?.abort();
+    return {
+      nextGeneration() {
+        cancelAllSse();
+        generation = new AbortController();
+        return generation.signal;
+      },
+      cancelAllSse,
+    };
   }
 
-  export async function getSseAgg(
-    params: any,
-    version: () => number,
-    onData?: any,
+  export function getSseAgg(
+    params: AggRequest,
+    signal: AbortSignal,
+    onData: (data: (AggResponse & { earliest_ts?: string }) | null) => void,
   ): Promise<void> {
-    return new Promise((resolve, _reject) => {
-      const currentVersion = version();
-      let urlSearchParams = new URLSearchParams(Object.entries(params));
-      let url = `api/sse/agg?${urlSearchParams.toString()}`;
-      const es = new EventSource(url);
-      ES_TRACKER.push(es);
-      es.onmessage = (e) => {
-        if (currentVersion != version()) {
-          console.log("SSE version invalidated, closing");
-          es.close();
-          return;
-        }
-        const data = JSON.parse(e.data);
-        if (onData) {
-          onData(data);
-        }
-      };
-
-      es.onerror = () => {
-        es.close();
-        if (currentVersion == version()) {
-          if (onData) {
-            onData(null);
-          }
-        }
-
-        const index = ES_TRACKER.indexOf(es);
-        if (index > -1) {
-          ES_TRACKER.splice(index, 1);
-        }
-
+    return new Promise((resolve) => {
+      if (signal.aborted) {
         resolve();
+        return;
+      }
+      const query = new URLSearchParams(Object.entries(params));
+      const es = new EventSource(`api/sse/agg?${query}`);
+      const close = () => {
+        es.close();
+        signal.removeEventListener("abort", close);
+        resolve();
+      };
+      signal.addEventListener("abort", close);
+      es.onmessage = (e) => {
+        if (!signal.aborted) onData(JSON.parse(e.data));
+      };
+      es.onerror = () => {
+        // EventSource also reports the server closing a completed stream here.
+        close();
+        if (!signal.aborted) onData(null);
       };
     });
   }

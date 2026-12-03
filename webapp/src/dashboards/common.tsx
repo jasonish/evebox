@@ -4,7 +4,7 @@
 // Shared pieces of the protocol dashboards: table models, aggregation
 // loaders, the events-over-time chart and the filter bar.
 
-import { Accessor, Setter } from "solid-js";
+import { Setter } from "solid-js";
 import type { SetStoreFunction } from "solid-js/store";
 import { Chart, ChartConfiguration } from "chart.js";
 import dayjs from "dayjs";
@@ -98,7 +98,7 @@ export function runAggLoaders(
   loaders: AggLoader[],
   queryString: string[],
   timeRange: string,
-  version: Accessor<number>,
+  signal: AbortSignal,
   setLoading: Setter<number>,
 ) {
   for (const loader of loaders) {
@@ -111,14 +111,14 @@ export function runAggLoaders(
       q: q.length > 0 ? q.join(" ") : undefined,
     };
     loadingTracker(setLoading, () => {
-      return API.getSseAgg(request, version, (data: any) => {
+      return API.getSseAgg(request, signal, (data) => {
         if (data) {
           loader.setter("rows", data.rows);
           loader.setter("timestamp", dayjs(data.earliest_ts));
+        } else {
+          loader.setter("loading", false);
         }
       });
-    }).finally(() => {
-      loader.setter("loading", false);
     });
   }
 }

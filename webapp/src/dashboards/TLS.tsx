@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { TIME_RANGE, Top } from "../Top";
-import { createEffect, createSignal, onCleanup } from "solid-js";
+import { createEffect, createSignal, on, onCleanup } from "solid-js";
 import { API, fetchAgg } from "../api";
 import { Chart } from "chart.js";
 import { useSearchParams } from "@solidjs/router";
@@ -49,7 +49,7 @@ function defaultStats(): Stats {
 const LEGACY_VERSIONS = ["SSLv2", "SSLv3", "TLSv1", "TLS 1.1"];
 
 export function TlsDashboard() {
-  const [version, setVersion] = createSignal(0);
+  const sse = API.createSseGroup();
 
   const [loading, setLoading] = createSignal(0);
 
@@ -72,16 +72,14 @@ export function TlsDashboard() {
 
   let histogram: Chart | undefined = undefined;
 
-  onCleanup(() => {
-    API.cancelAllSse();
-  });
+  onCleanup(sse.cancelAllSse);
 
-  createEffect(() => {
-    refresh();
-  });
+  createEffect(
+    on([TIME_RANGE, () => searchParams.sensor, () => searchParams.q], refresh),
+  );
 
   function refresh() {
-    setVersion((version) => version + 1);
+    const signal = sse.nextGeneration();
     const timeRange = TIME_RANGE();
 
     const queryString: string[] = [];
@@ -122,7 +120,7 @@ export function TlsDashboard() {
       },
       { field: "dest_ip", q: tls, order: "desc", setter: setTopServers },
     ];
-    runAggLoaders(loaders, queryString, timeRange, version, setLoading);
+    runAggLoaders(loaders, queryString, timeRange, signal, setLoading);
 
     // Stat cards, and the servers still negotiating legacy versions,
     // merged from one aggregation per legacy version seen.

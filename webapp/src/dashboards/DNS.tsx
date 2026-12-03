@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { TIME_RANGE, Top } from "../Top";
-import { createEffect, createSignal, onCleanup } from "solid-js";
+import { createEffect, createSignal, on, onCleanup } from "solid-js";
 import { API, fetchAgg } from "../api";
 import { RefreshButton } from "../common/RefreshButton";
 import { Chart, ChartConfiguration } from "chart.js";
@@ -65,7 +65,7 @@ const CLIENT_LIMIT = 500;
 const SERVER_LIMIT = 100;
 
 export function DnsDashboard() {
-  const [version, setVersion] = createSignal(0);
+  const sse = API.createSseGroup();
 
   const [loading, setLoading] = createSignal(0);
 
@@ -92,13 +92,11 @@ export function DnsDashboard() {
 
   let histogram: any = undefined;
 
-  onCleanup(() => {
-    API.cancelAllSse();
-  });
+  onCleanup(sse.cancelAllSse);
 
-  createEffect(() => {
-    refresh();
-  });
+  createEffect(
+    on([TIME_RANGE, () => searchParams.sensor, () => searchParams.q], refresh),
+  );
 
   function buildChart(response: any) {
     const dataValues: number[] = [];
@@ -152,7 +150,7 @@ export function DnsDashboard() {
   }
 
   function refresh() {
-    setVersion((version) => version + 1);
+    const signal = sse.nextGeneration();
     const timeRange = TIME_RANGE();
 
     let queryString = [];
@@ -322,16 +320,14 @@ export function DnsDashboard() {
       };
 
       loadingTracker(setLoading, () => {
-        return API.getSseAgg(request, version, (data: any) => {
+        return API.getSseAgg(request, signal, (data) => {
           if (data) {
             loader.setter("rows", data.rows);
             loader.setter("timestamp", dayjs(data.earliest_ts));
+          } else {
+            loader.setter("loading", false);
           }
         });
-      }).finally(() => {
-        if (loader.setter) {
-          loader.setter("loading", false);
-        }
       });
     }
   }

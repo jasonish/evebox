@@ -5,10 +5,11 @@ import {
   createEffect,
   createSignal,
   createUniqueId,
+  on,
   onCleanup,
   Show,
 } from "solid-js";
-import { API, AggRequest, fetchAgg } from "../api";
+import { API, AggRequest, AggResponseRow, fetchAgg } from "../api";
 import { TIME_RANGE, Top } from "../Top";
 import { Chart, ChartConfiguration } from "chart.js";
 import { RefreshButton } from "../common/RefreshButton";
@@ -58,7 +59,7 @@ function defaultStats(): Stats {
 const SENSOR_LIMIT = 100;
 
 export function Overview() {
-  const [version, setVersion] = createSignal(0);
+  const sse = API.createSseGroup();
   const [loading, setLoading] = createSignal(0);
   let histogram: any = undefined;
   let hiddenTypes: { [key: string]: boolean } = {
@@ -103,7 +104,10 @@ export function Overview() {
 
   const [eventsOverTimeLoading, setEventsOverTimeLoading] = createSignal(0);
 
-  const [protocols, setProtocols] = createStore({
+  const [protocols, setProtocols] = createStore<{
+    loading: boolean;
+    data: AggResponseRow[];
+  }>({
     loading: false,
     data: [],
   });
@@ -116,16 +120,22 @@ export function Overview() {
     buildChart();
   }
 
-  onCleanup(() => {
-    API.cancelAllSse();
-  });
+  onCleanup(sse.cancelAllSse);
 
-  createEffect(() => {
-    refresh();
-  });
+  createEffect(
+    on(
+      [
+        TIME_RANGE,
+        () => searchParams.sensor,
+        () => searchParams.q,
+        excludeArchived,
+      ],
+      refresh,
+    ),
+  );
 
-  async function refresh() {
-    setVersion((version) => version + 1);
+  function refresh() {
+    const signal = sse.nextGeneration();
 
     // The user's query comes first, then the sensor and archived
     // filters. Each panel appends its own event type restriction.
@@ -171,7 +181,7 @@ export function Overview() {
 
       setTopAlerts("loading", true);
 
-      API.getSseAgg(request, version, (data: any) => {
+      return API.getSseAgg(request, signal, (data) => {
         if (data === null) {
           setTopAlerts("loading", false);
         } else {
@@ -193,7 +203,7 @@ export function Overview() {
 
       setTopDnsRequests("loading", true);
 
-      return API.getSseAgg(request, version, (data: any) => {
+      return API.getSseAgg(request, signal, (data) => {
         if (data === null) {
           setTopDnsRequests("loading", false);
         } else {
@@ -217,7 +227,7 @@ export function Overview() {
       setProtocols("loading", true);
       setProtocols("data", []);
 
-      return await API.getSseAgg(request, version, (data: any) => {
+      return API.getSseAgg(request, signal, (data) => {
         if (data) {
           if (protocols.data.length == 0) {
             console.log("SSE request for flow protos: first response");
@@ -238,10 +248,8 @@ export function Overview() {
             chart.update();
           }
         } else {
-          console.log("SSE request for flow protos done.");
+          setProtocols("loading", false);
         }
-      }).finally(() => {
-        setProtocols("loading", false);
       });
     });
 
@@ -256,13 +264,13 @@ export function Overview() {
 
       setTopTlsSni("loading", true);
 
-      return await API.getSseAgg(request, version, (data: any) => {
+      return API.getSseAgg(request, signal, (data) => {
         if (data) {
           setTopTlsSni("timestamp", dayjs(data.earliest_ts));
           setTopTlsSni("rows", data.rows);
+        } else {
+          setTopTlsSni("loading", false);
         }
-      }).finally(() => {
-        setTopTlsSni("loading", false);
       });
     });
 
@@ -276,13 +284,13 @@ export function Overview() {
       };
       setTopQuicSni("loading", true);
 
-      return await API.getSseAgg(request, version, (data: any) => {
+      return API.getSseAgg(request, signal, (data) => {
         if (data) {
           setTopQuicSni("timestamp", dayjs(data.earliest_ts));
           setTopQuicSni("rows", data.rows);
+        } else {
+          setTopQuicSni("loading", false);
         }
-      }).finally(() => {
-        setTopQuicSni("loading", false);
       });
     });
 
@@ -296,13 +304,13 @@ export function Overview() {
       };
       setTopSourceIp("loading", true);
 
-      return await API.getSseAgg(request, version, (data: any) => {
+      return API.getSseAgg(request, signal, (data) => {
         if (data) {
           setTopSourceIp("timestamp", dayjs(data.earliest_ts));
           setTopSourceIp("rows", data.rows);
+        } else {
+          setTopSourceIp("loading", false);
         }
-      }).finally(() => {
-        setTopSourceIp("loading", false);
       });
     });
 
@@ -316,13 +324,13 @@ export function Overview() {
       };
       setTopDestIp("loading", true);
 
-      return await API.getSseAgg(request, version, (data: any) => {
+      return API.getSseAgg(request, signal, (data) => {
         if (data) {
           setTopDestIp("timestamp", dayjs(data.earliest_ts));
           setTopDestIp("rows", data.rows);
+        } else {
+          setTopDestIp("loading", false);
         }
-      }).finally(() => {
-        setTopDestIp("loading", false);
       });
     });
 
@@ -336,13 +344,13 @@ export function Overview() {
       };
       setTopSourcePort("loading", true);
 
-      return await API.getSseAgg(request, version, (data: any) => {
+      return API.getSseAgg(request, signal, (data) => {
         if (data) {
           setTopSourcePort("timestamp", dayjs(data.earliest_ts));
           setTopSourcePort("rows", data.rows);
+        } else {
+          setTopSourcePort("loading", false);
         }
-      }).finally(() => {
-        setTopSourcePort("loading", false);
       });
     });
 
@@ -356,13 +364,13 @@ export function Overview() {
       };
       setTopDestPort("loading", true);
 
-      return await API.getSseAgg(request, version, (data: any) => {
+      return API.getSseAgg(request, signal, (data) => {
         if (data) {
           setTopDestPort("timestamp", dayjs(data.earliest_ts));
           setTopDestPort("rows", data.rows);
+        } else {
+          setTopDestPort("loading", false);
         }
-      }).finally(() => {
-        setTopDestPort("loading", false);
       });
     });
 

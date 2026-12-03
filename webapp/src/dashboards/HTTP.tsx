@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { TIME_RANGE, Top } from "../Top";
-import { createEffect, createSignal, onCleanup } from "solid-js";
+import { createEffect, createSignal, on, onCleanup } from "solid-js";
 import { API, fetchAgg } from "../api";
 import { Chart } from "chart.js";
 import { useSearchParams } from "@solidjs/router";
@@ -65,7 +65,7 @@ const EXTENDED_TOOLTIP =
   "Requires extended HTTP logging (extended: yes for the http logger in suricata.yaml).";
 
 export function HttpDashboard() {
-  const [version, setVersion] = createSignal(0);
+  const sse = API.createSseGroup();
 
   const [loading, setLoading] = createSignal(0);
 
@@ -90,16 +90,14 @@ export function HttpDashboard() {
 
   let histogram: Chart | undefined = undefined;
 
-  onCleanup(() => {
-    API.cancelAllSse();
-  });
+  onCleanup(sse.cancelAllSse);
 
-  createEffect(() => {
-    refresh();
-  });
+  createEffect(
+    on([TIME_RANGE, () => searchParams.sensor, () => searchParams.q], refresh),
+  );
 
   function refresh() {
-    setVersion((version) => version + 1);
+    const signal = sse.nextGeneration();
     const timeRange = TIME_RANGE();
 
     const queryString: string[] = [];
@@ -162,7 +160,7 @@ export function HttpDashboard() {
       },
       { field: "dest_ip", q: http, order: "desc", setter: setTopServers },
     ];
-    runAggLoaders(loaders, queryString, timeRange, version, setLoading);
+    runAggLoaders(loaders, queryString, timeRange, signal, setLoading);
 
     // Stat cards, and the hosts serving executables, merged from one
     // aggregation per executable content type seen.

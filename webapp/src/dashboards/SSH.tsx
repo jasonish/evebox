@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { TIME_RANGE, Top } from "../Top";
-import { createEffect, createSignal, onCleanup } from "solid-js";
+import { createEffect, createSignal, on, onCleanup } from "solid-js";
 import { API, fetchAgg } from "../api";
 import { Chart } from "chart.js";
 import { useSearchParams } from "@solidjs/router";
@@ -48,7 +48,7 @@ function defaultStats(): Stats {
 const isSsh1 = (version: string) => String(version).startsWith("1.");
 
 export function SshDashboard() {
-  const [version, setVersion] = createSignal(0);
+  const sse = API.createSseGroup();
 
   const [loading, setLoading] = createSignal(0);
 
@@ -71,16 +71,14 @@ export function SshDashboard() {
 
   let histogram: Chart | undefined = undefined;
 
-  onCleanup(() => {
-    API.cancelAllSse();
-  });
+  onCleanup(sse.cancelAllSse);
 
-  createEffect(() => {
-    refresh();
-  });
+  createEffect(
+    on([TIME_RANGE, () => searchParams.sensor, () => searchParams.q], refresh),
+  );
 
   function refresh() {
-    setVersion((version) => version + 1);
+    const signal = sse.nextGeneration();
     const timeRange = TIME_RANGE();
 
     const queryString: string[] = [];
@@ -157,7 +155,7 @@ export function SshDashboard() {
         setter: setProtoVersions,
       },
     ];
-    runAggLoaders(loaders, queryString, timeRange, version, setLoading);
+    runAggLoaders(loaders, queryString, timeRange, signal, setLoading);
 
     setStats(defaultStats());
     loadingTracker(setLoading, async () => {

@@ -3,7 +3,7 @@
 
 import { TIME_RANGE, Top } from "../Top";
 import { useParams } from "@solidjs/router";
-import { createEffect, createSignal, For, onCleanup } from "solid-js";
+import { createEffect, createSignal, For, on, onCleanup } from "solid-js";
 import { API, AggRequest, AggResponseRow } from "../api";
 import { CountValueDataTable } from "../components/CountValueDataTable";
 import { SetStoreFunction, createStore } from "solid-js/store";
@@ -29,8 +29,7 @@ export function Address() {
 
   const [loading, setLoading] = createSignal(0);
 
-  // For SSE cancellation.
-  const [version, setVersion] = createSignal(0);
+  const sse = API.createSseGroup();
 
   const [mostAlertingSignature, setMostAlertingSignature] =
     createStore(defaultAggResults());
@@ -102,13 +101,9 @@ export function Address() {
 
   const [mdnsResponses, setMdnsResponses] = createStore(defaultAggResults());
 
-  onCleanup(() => {
-    API.cancelAllSse();
-  });
+  onCleanup(sse.cancelAllSse);
 
-  createEffect(() => {
-    forceRefresh();
-  });
+  createEffect(on([TIME_RANGE, () => params.address], forceRefresh));
 
   function forceRefresh() {
     refresh(TIME_RANGE());
@@ -465,7 +460,7 @@ export function Address() {
   ];
 
   function refresh(timeRange: string) {
-    setVersion((version) => version + 1);
+    const signal = sse.nextGeneration();
     setLoading(LOADERS.length);
 
     for (const loader of LOADERS) {
@@ -474,14 +469,14 @@ export function Address() {
 
       loader.setter("loading", true);
 
-      API.getSseAgg(request, version, (data: any) => {
+      API.getSseAgg(request, signal, (data) => {
         if (data) {
           loader.setter("timestamp", dayjs(data.earliest_ts));
           loader.setter("rows", data.rows);
+        } else {
+          loader.setter("loading", false);
+          setLoading((n) => n - 1);
         }
-      }).finally(() => {
-        loader.setter("loading", false);
-        setLoading((n) => n - 1);
       });
     }
   }
