@@ -167,6 +167,32 @@ function PreviewContent(props: {
   const tabId = (key: Tab) => `${id}-tab-${key}`;
   const panelId = `${id}-panel`;
 
+  const onTabKeyDown = (event: KeyboardEvent) => {
+    const current = PREVIEW_TABS.findIndex(({ key }) => key === tab());
+    const count = PREVIEW_TABS.length;
+    let next: number;
+    switch (event.key) {
+      case "ArrowLeft":
+        next = (current + count - 1) % count;
+        break;
+      case "ArrowRight":
+        next = (current + 1) % count;
+        break;
+      case "Home":
+        next = 0;
+        break;
+      case "End":
+        next = count - 1;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    const key = PREVIEW_TABS[next].key;
+    setTab(key);
+    document.getElementById(tabId(key))?.focus();
+  };
+
   const controller = new AbortController();
   onCleanup(() => controller.abort());
 
@@ -239,7 +265,11 @@ function PreviewContent(props: {
             </div>
           </Match>
           <Match when={tab()}>
-            <div class="nav nav-tabs mb-2" role="tablist">
+            <div
+              class="nav nav-tabs mb-2"
+              role="tablist"
+              onKeyDown={onTabKeyDown}
+            >
               <For each={PREVIEW_TABS}>
                 {({ key, label }) => (
                   <div class="nav-item" role="presentation">
@@ -250,6 +280,7 @@ function PreviewContent(props: {
                       class={tab() === key ? "nav-link active" : "nav-link"}
                       aria-controls={panelId}
                       aria-selected={tab() === key ? "true" : "false"}
+                      tabindex={tab() === key ? 0 : -1}
                       onClick={() => setTab(key)}
                     >
                       {label}
