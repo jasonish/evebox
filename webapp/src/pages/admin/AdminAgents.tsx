@@ -1,18 +1,12 @@
 // SPDX-FileCopyrightText: (C) 2026 Jason Ish <jason@codemonkey.net>
 // SPDX-License-Identifier: MIT
 
-import {
-  For,
-  Show,
-  createMemo,
-  createResource,
-  createSignal,
-  onCleanup,
-} from "solid-js";
+import { For, Show, createMemo, createSignal, onCleanup } from "solid-js";
 import { createStore } from "solid-js/store";
 import { API } from "../../api";
 import { parse_timestamp } from "../../datetime";
 import { BiCaretDownFill, BiCaretUpFill, BiDashCircle } from "../../icons";
+import { createFetch } from "../../ui/createFetch";
 import { AdminPageHeader } from "./AdminLayout";
 
 // An agent is stale when nothing has been seen from it for this many
@@ -252,23 +246,8 @@ function CopyButton(props: { text: string }) {
 }
 
 export function AdminAgents() {
-  const [fetchError, setFetchError] = createSignal(false);
-
-  // Catch fetch failures so a failed poll doesn't put the resource in
-  // an error state, which would throw on reads of agents.latest.
-  // Instead keep the last good data and note the error above the table.
-  const [agents, { refetch }] = createResource<AgentsData | undefined>(
-    async (_k, info) => {
-      try {
-        const data = await fetchAgents();
-        setFetchError(false);
-        return data;
-      } catch (_e) {
-        setFetchError(true);
-        return info.value;
-      }
-    },
-  );
+  // A failed poll keeps the last good rows under the warning banner.
+  const agents = createFetch(fetchAgents);
 
   // The routing table under edit: a deep clone of the loaded table,
   // compared against it to enable Save/Reset.
@@ -281,55 +260,48 @@ export function AdminAgents() {
   // timer until it loads. A 404 means this build has no pcap routes,
   // so the editor is not shown at all; any other failure keeps
   // retrying under a warning.
-  const [routingError, setRoutingError] = createSignal<string | null>(null);
-  const [routingUnavailable, setRoutingUnavailable] = createSignal(false);
-  const [routing, { refetch: refetchRouting, mutate: mutateRouting }] =
-    createResource<API.PcapRouting | undefined>(async (_k, info) => {
-      try {
-        const table = await API.getPcapRouting();
-        setRoutingError(null);
-        // First successful load: seed the editor, which is not
-        // rendered before this, so no edits can be lost. Saves adopt
-        // their payload via mutate instead of refetching, so once
-        // loaded this fetcher never runs again.
-        if (info.value === undefined) {
-          setLocalRouting(JSON.parse(JSON.stringify(table)));
-        }
-        return table;
-      } catch (e: any) {
-        if (e?.status === 404) {
-          setRoutingUnavailable(true);
-        } else {
-          setRoutingError(
-            "Failed to load the routing table, will keep trying.",
-          );
-        }
-        // Keep any previously loaded table so a transient failure
-        // cannot unmount the editor or discard its baseline.
-        return info.value;
-      }
-    });
+  const routing = createFetch<API.PcapRouting>(async (info) => {
+    const table = await API.getPcapRouting();
+    // Seed the editor on its first successful load. Saves adopt their
+    // payload via mutate instead of fetching over in-progress edits.
+    if (info.value === undefined) {
+      setLocalRouting(JSON.parse(JSON.stringify(table)));
+    }
+    return table;
+  });
+  const routingUnavailable = () => {
+    const error = routing.error();
+    return error instanceof Error && "status" in error && error.status === 404;
+  };
+  const [routingEditError, setRoutingEditError] = createSignal<string | null>(
+    null,
+  );
+  const routingError = () =>
+    routing.error()
+      ? "Failed to load the routing table, will keep trying."
+      : routingEditError();
 
   const timer = setInterval(() => {
-    refetch();
+    agents.refetch();
     // Retry the routing table only while it has never loaded: once
     // loaded it is not re-polled, as that would clobber in-progress
     // edits.
     if (
       !routingUnavailable() &&
-      routing.latest === undefined &&
-      !routing.loading
+      routing.data() === undefined &&
+      !routing.loading()
     ) {
-      refetchRouting();
+      routing.refetch();
     }
   }, 5000);
   onCleanup(() => clearInterval(timer));
 
   const routingModified = createMemo(() => {
-    if (!routing.latest) {
+    const table = routing.data();
+    if (!table) {
       return false;
     }
-    return JSON.stringify(localRouting) != JSON.stringify(routing.latest);
+    return JSON.stringify(localRouting) != JSON.stringify(table);
   });
 
   // Source choices for routing rules and the default: the server-local
@@ -337,7 +309,8 @@ export function AdminAgents() {
   // (keyed) agents that are currently offline — a rule may target an
   // agent before it connects. Unregistered agents never serve.
   const sourceOptions = createMemo(() => {
-    const names = (agents.latest?.rows ?? [])
+    const data = agents.data();
+    const names = (data?.rows ?? [])
       .filter(
         (row) =>
           row.kind === "agent" &&
@@ -347,7 +320,7 @@ export function AdminAgents() {
             : row.key !== undefined),
       )
       .map((row) => row.name);
-    const serverSource = agents.latest?.serverSource;
+    const serverSource = data?.serverSource;
     if (serverSource) {
       names.push(serverSource);
     }
@@ -392,32 +365,35 @@ export function AdminAgents() {
         : null,
     };
     if (payload.rules.some((rule) => !rule.sensor || !rule.source)) {
-      setRoutingError("Every rule requires a sensor and a source.");
+      setRoutingEditError("Every rule requires a sensor and a source.");
       return;
     }
     const atSave = JSON.stringify(localRouting);
     try {
       await API.savePcapRouting(payload);
-      setRoutingError(null);
+      setRoutingEditError(null);
       // The server now holds exactly `payload`: adopt it as the new
       // baseline directly rather than refetching, so a slow round trip
       // can neither clobber edits made meanwhile nor lose the editor
       // to a failed reload. Snap the editor to the canonical trimmed
       // table only when the operator hasn't kept editing during the
       // save.
-      mutateRouting(payload);
+      routing.mutate(payload);
       if (JSON.stringify(localRouting) === atSave) {
         setLocalRouting(JSON.parse(JSON.stringify(payload)));
       }
     } catch (e: any) {
-      setRoutingError(`Failed to save the routing table: ${e.message ?? e}`);
+      setRoutingEditError(
+        `Failed to save the routing table: ${e.message ?? e}`,
+      );
     }
   };
 
   const resetRouting = () => {
-    setRoutingError(null);
-    if (routing.latest) {
-      setLocalRouting(JSON.parse(JSON.stringify(routing.latest)));
+    setRoutingEditError(null);
+    const table = routing.data();
+    if (table) {
+      setLocalRouting(JSON.parse(JSON.stringify(table)));
     }
   };
 
@@ -425,7 +401,7 @@ export function AdminAgents() {
   const [sortAsc, setSortAsc] = createSignal(true);
 
   const sorted = createMemo(() => {
-    const rows = (agents.latest?.rows ?? []).filter(
+    const rows = (agents.data()?.rows ?? []).filter(
       (row) => row.kind === "agent",
     );
     rows.sort((a, b) => compareRows(a, b, sortColumn(), sortAsc()));
@@ -435,7 +411,7 @@ export function AdminAgents() {
   // Unregistered agents have their own card, ordered by hostname and
   // address.
   const unregistered = createMemo(() =>
-    (agents.latest?.rows ?? [])
+    (agents.data()?.rows ?? [])
       .filter((row) => row.kind === "unregistered")
       .sort(
         (a, b) =>
@@ -490,7 +466,7 @@ export function AdminAgents() {
       setActionError(e.message);
     }
     setCreating(false);
-    refetch();
+    agents.refetch();
   };
 
   const submitCreate = (e: Event) => {
@@ -509,7 +485,7 @@ export function AdminAgents() {
       setActionError(null);
     } catch (e: any) {
       setActionError(e.message);
-      refetch();
+      agents.refetch();
     }
   };
 
@@ -527,7 +503,7 @@ export function AdminAgents() {
     } catch (e: any) {
       setActionError(e.message);
     }
-    refetch();
+    agents.refetch();
   };
 
   return (
@@ -537,7 +513,7 @@ export function AdminAgents() {
         subtitle="Remote EveBox agents, their authentication keys, and source routing."
       />
 
-      <Show when={fetchError()}>
+      <Show when={agents.error()}>
         <div class="alert alert-warning">
           Failed to load agents, will keep trying.
         </div>
@@ -584,7 +560,7 @@ export function AdminAgents() {
         </div>
       </Show>
 
-      <Show when={agents.latest}>
+      <Show when={agents.data()}>
         <Show
           when={sorted().length > 0}
           fallback={
@@ -843,7 +819,7 @@ export function AdminAgents() {
                   and can never be saved. The agents list must be
                   loaded too — before it, every saved source would
                   flash "(unavailable)" against an empty option set. */}
-            <Show when={routing.latest && agents.latest}>
+            <Show when={routing.data() && agents.data()}>
               <Show when={localRouting.rules.length > 0}>
                 <table class="table mb-2">
                   <thead>

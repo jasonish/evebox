@@ -3,7 +3,8 @@
 
 import { createStore } from "solid-js/store";
 import * as api from "../../api";
-import { Show, createEffect, createMemo, createResource } from "solid-js";
+import { Show, createEffect, createMemo } from "solid-js";
+import { createFetch } from "../../ui/createFetch";
 import { distributionName, serverConfig } from "../../config";
 import { AdminPageHeader } from "./AdminLayout";
 
@@ -70,59 +71,59 @@ function defaultRetentionSizeSettings(): RetentionSettings {
 
 export function Admin() {
   // Auto archive.
-  const [autoArchiveSettings, { refetch: refetchAutoArchiveSettings }] =
-    createResource<AutoArchiveSettings>(fetchAutoArchiveSettings);
+  const autoArchiveSettings = createFetch(fetchAutoArchiveSettings);
   const [localAutoArchiveSettings, setLocalAutoArchiveSettings] =
     createStore<AutoArchiveSettings>(defaultAutoArchiveSettings());
 
   // Retention by age.
-  const [retentionSettings, { refetch: refetchRetentionSettings }] =
-    createResource<RetentionSettings>(fetchRetentionSettings);
+  const retentionSettings = createFetch(fetchRetentionSettings);
   const [localRetentionSettings, setLocalRetentionSettings] =
     createStore<RetentionSettings>(defaultRetentionSettings());
 
   // Retention by size.
-  const [retentionSizeSettings, { refetch: refetchRetentionSizeSettings }] =
-    createResource<RetentionSettings>(fetchRetentionSizeSettings);
+  const retentionSizeSettings = createFetch(fetchRetentionSizeSettings);
   const [localRetentionSizeSettings, setLocalRetentionSizeSettings] =
     createStore<RetentionSettings>(defaultRetentionSizeSettings());
 
   createEffect(() => {
-    if (autoArchiveSettings()) {
-      setLocalAutoArchiveSettings(autoArchiveSettings()!);
+    const settings = autoArchiveSettings.data();
+    if (settings) {
+      setLocalAutoArchiveSettings(settings);
     }
   });
 
   createEffect(() => {
-    if (retentionSettings()) {
-      setLocalRetentionSettings(retentionSettings()!);
+    const settings = retentionSettings.data();
+    if (settings) {
+      setLocalRetentionSettings(settings);
     }
   });
 
   createEffect(() => {
-    if (retentionSizeSettings()) {
-      setLocalRetentionSizeSettings(retentionSizeSettings()!);
+    const settings = retentionSizeSettings.data();
+    if (settings) {
+      setLocalRetentionSizeSettings(settings);
     }
   });
 
   const archiveSettingsModified = createMemo(() => {
     return (
       JSON.stringify(localAutoArchiveSettings) !=
-      JSON.stringify(autoArchiveSettings.latest)
+      JSON.stringify(autoArchiveSettings.data())
     );
   });
 
   const retentionSettingsModified = createMemo(() => {
     return (
       JSON.stringify(localRetentionSettings) !=
-      JSON.stringify(retentionSettings.latest)
+      JSON.stringify(retentionSettings.data())
     );
   });
 
   const retentionSizeSettingsModified = createMemo(() => {
     return (
       JSON.stringify(localRetentionSizeSettings) !=
-      JSON.stringify(retentionSizeSettings.latest)
+      JSON.stringify(retentionSizeSettings.data())
     );
   });
 
@@ -131,7 +132,7 @@ export function Admin() {
       "api/admin/kv/config/config.autoarchive",
       localAutoArchiveSettings,
     );
-    refetchAutoArchiveSettings();
+    autoArchiveSettings.refetch();
   };
 
   const saveRetentionSettings = async () => {
@@ -139,7 +140,7 @@ export function Admin() {
       "api/admin/kv/config/config.retention",
       localRetentionSettings,
     );
-    refetchRetentionSettings();
+    retentionSettings.refetch();
   };
 
   const saveRetentionSizeSettings = async () => {
@@ -147,7 +148,7 @@ export function Admin() {
       "api/admin/kv/config/config.retention.size",
       localRetentionSizeSettings,
     );
-    refetchRetentionSizeSettings();
+    retentionSizeSettings.refetch();
   };
 
   return (
@@ -211,7 +212,7 @@ export function Admin() {
                       class="btn btn-danger"
                       onClick={() => {
                         setLocalAutoArchiveSettings(
-                          autoArchiveSettings.latest!,
+                          autoArchiveSettings.data()!,
                         );
                       }}
                     >
@@ -304,7 +305,7 @@ export function Admin() {
                     <button
                       class="btn btn-danger"
                       onClick={() => {
-                        setLocalRetentionSettings(retentionSettings.latest!);
+                        setLocalRetentionSettings(retentionSettings.data()!);
                       }}
                     >
                       Reset
@@ -384,7 +385,7 @@ export function Admin() {
                         class="btn btn-danger"
                         onClick={() => {
                           setLocalRetentionSizeSettings(
-                            retentionSizeSettings.latest!,
+                            retentionSizeSettings.data()!,
                           );
                         }}
                       >
