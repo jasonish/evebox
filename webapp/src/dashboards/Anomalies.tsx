@@ -317,7 +317,7 @@ export function AnomaliesDashboard() {
           <div class="col">
             <form
               class="input-group"
-              onsubmit={(e) => {
+              onSubmit={(e) => {
                 e.preventDefault();
                 setSearchParams({ q: e.currentTarget.filter.value });
               }}
@@ -329,7 +329,7 @@ export function AnomaliesDashboard() {
                 name="filter"
                 placeholder="Search..."
                 value={searchParams.q || ""}
-                onkeydown={(e) => {
+                onKeyDown={(e) => {
                   e.stopPropagation();
                 }}
               />
@@ -339,7 +339,7 @@ export function AnomaliesDashboard() {
               <button
                 class="btn btn-secondary"
                 type="button"
-                onclick={() => {
+                onClick={() => {
                   setSearchParams({ q: undefined });
                 }}
               >

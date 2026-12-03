@@ -520,7 +520,7 @@ export function Overview() {
           <div class="mt-2 col">
             <form
               class="d-flex flex-wrap align-items-center gap-2"
-              onsubmit={(e) => {
+              onSubmit={(e) => {
                 e.preventDefault();
                 const value = e.currentTarget.searchInput.value.trim();
                 setSearchParams({ q: value === "" ? undefined : value });
@@ -553,7 +553,7 @@ export function Overview() {
                   name="searchInput"
                   placeholder="Search..."
                   value={searchParams.q || ""}
-                  onkeydown={(e) => {
+                  onKeyDown={(e) => {
                     if (e.key === "Escape") {
                       e.currentTarget.blur();
                     }
@@ -566,7 +566,7 @@ export function Overview() {
                 <button
                   class="btn btn-secondary"
                   type="button"
-                  onclick={() => {
+                  onClick={() => {
                     setSearchParams({ q: undefined });
                   }}
                 >
@@ -583,7 +583,7 @@ export function Overview() {
                     type="checkbox"
                     id="overview-exclude-archived"
                     checked={excludeArchived()}
-                    onchange={(e) => {
+                    onChange={(e) => {
                       setSearchParams({
                         exclude_archived: e.currentTarget.checked
                           ? "true"

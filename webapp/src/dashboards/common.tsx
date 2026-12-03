@@ -202,7 +202,7 @@ export function DashboardFilters(props: {
       <div class="col">
         <form
           class="input-group"
-          onsubmit={(e) => {
+          onSubmit={(e) => {
             e.preventDefault();
             props.setQuery(e.currentTarget.filter.value);
           }}
@@ -214,7 +214,7 @@ export function DashboardFilters(props: {
             name="filter"
             placeholder="Search..."
             value={props.q || ""}
-            onkeydown={(e) => {
+            onKeyDown={(e) => {
               e.stopPropagation();
             }}
           />
@@ -224,7 +224,7 @@ export function DashboardFilters(props: {
           <button
             class="btn btn-secondary"
             type="button"
-            onclick={() => props.setQuery(undefined)}
+            onClick={() => props.setQuery(undefined)}
           >
             Clear
           </button>

@@ -377,7 +377,7 @@ export function AlertsDashboard() {
           <div class="col">
             <form
               class="d-flex flex-wrap align-items-center gap-2"
-              onsubmit={(e) => {
+              onSubmit={(e) => {
                 e.preventDefault();
                 const value = e.currentTarget.filter.value.trim();
                 setSearchParams({ q: value === "" ? undefined : value });
@@ -410,7 +410,7 @@ export function AlertsDashboard() {
                   name="filter"
                   placeholder="Search..."
                   value={searchParams.q || ""}
-                  onkeydown={(e) => {
+                  onKeyDown={(e) => {
                     if (e.key === "Escape") {
                       e.currentTarget.blur();
                     }
@@ -423,7 +423,7 @@ export function AlertsDashboard() {
                 <button
                   class="btn btn-secondary"
                   type="button"
-                  onclick={() => {
+                  onClick={() => {
                     setSearchParams({ q: undefined });
                   }}
                 >
@@ -440,7 +440,7 @@ export function AlertsDashboard() {
                     type="checkbox"
                     id="alerts-exclude-archived"
                     checked={excludeArchived()}
-                    onchange={(e) => {
+                    onChange={(e) => {
                       setSearchParams({
                         exclude_archived: e.currentTarget.checked
                           ? "true"
