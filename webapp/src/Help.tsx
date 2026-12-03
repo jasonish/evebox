@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 import { createSignal, For, Match, Show, Suspense, Switch } from "solid-js";
-import { Button, Modal, Spinner, Tab, Table, Tabs } from "solid-bootstrap";
 import { closeHelp, showHelp } from "./Top";
+import { Modal } from "./ui/Modal";
+import { Tab, Tabs } from "./ui/Tabs";
 
 import { createResource } from "solid-js";
 import { getUpdateManifest, getVersion, SERVER_REVISION } from "./api";
@@ -14,7 +15,7 @@ export function HelpModal() {
   const [tab, setTab] = createSignal("keyboard");
   return (
     <Modal show={showHelp()} onHide={closeHelp} size={"lg"} scrollable>
-      <Modal.Body>
+      <div class="modal-body">
         <Tabs activeKey={tab()} onSelect={setTab}>
           <Tab eventKey="keyboard" title="Keyboard Shortcuts">
             <Keyboard />
@@ -26,12 +27,12 @@ export function HelpModal() {
             <About />
           </Tab>
         </Tabs>
-      </Modal.Body>
-      <Modal.Footer>
-        <Button variant="secondary" onClick={closeHelp}>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onClick={closeHelp}>
           Close
-        </Button>
-      </Modal.Footer>
+        </button>
+      </div>
     </Modal>
   );
 }
@@ -54,96 +55,104 @@ function QueryHelp() {
       </p>
 
       <h6>Common Examples</h6>
-      <Table bordered hover responsive size="sm">
-        <tbody>
-          <QueryExample
-            query="dns"
-            description="Find events containing the text dns."
-          />
-          <QueryExample
-            query='"ET POLICY"'
-            description="Find an exact quoted phrase."
-          />
-          <QueryExample
-            query='dns -"et info"'
-            description="Find dns events, excluding events containing et info."
-          />
-          <QueryExample
-            query="src_ip:10.16.2.90"
-            description="Match a specific field value."
-          />
-          <QueryExample
-            query="event_type:alert app_proto:tls"
-            description="Combine field filters."
-          />
-        </tbody>
-      </Table>
+      <div class="table-responsive">
+        <table class="table table-sm table-bordered table-hover">
+          <tbody>
+            <QueryExample
+              query="dns"
+              description="Find events containing the text dns."
+            />
+            <QueryExample
+              query='"ET POLICY"'
+              description="Find an exact quoted phrase."
+            />
+            <QueryExample
+              query='dns -"et info"'
+              description="Find dns events, excluding events containing et info."
+            />
+            <QueryExample
+              query="src_ip:10.16.2.90"
+              description="Match a specific field value."
+            />
+            <QueryExample
+              query="event_type:alert app_proto:tls"
+              description="Combine field filters."
+            />
+          </tbody>
+        </table>
+      </div>
 
       <h6>Shorthand Fields</h6>
-      <Table bordered hover responsive size="sm">
-        <tbody>
-          <QueryExample
-            query="@ip:10.16.1.10"
-            description="Match source, destination, and known protocol IP fields."
-          />
-          <QueryExample
-            query="@mac:00:11:22:33:44:55"
-            description="Search known MAC-address content."
-          />
-          <QueryExample
-            query="@sid:2030386"
-            description="Match alert.signature_id."
-          />
-          <QueryExample
-            query='@sig:"SURICATA STREAM"'
-            description="Match alert.signature."
-          />
-        </tbody>
-      </Table>
+      <div class="table-responsive">
+        <table class="table table-sm table-bordered table-hover">
+          <tbody>
+            <QueryExample
+              query="@ip:10.16.1.10"
+              description="Match source, destination, and known protocol IP fields."
+            />
+            <QueryExample
+              query="@mac:00:11:22:33:44:55"
+              description="Search known MAC-address content."
+            />
+            <QueryExample
+              query="@sid:2030386"
+              description="Match alert.signature_id."
+            />
+            <QueryExample
+              query='@sig:"SURICATA STREAM"'
+              description="Match alert.signature."
+            />
+          </tbody>
+        </table>
+      </div>
 
       <h6>Time Filters</h6>
-      <Table bordered hover responsive size="sm">
-        <tbody>
-          <QueryExample
-            query="@from:2026-07-02T18:00:00"
-            description="Include events at or after this timestamp."
-          />
-          <QueryExample
-            query="@to:2026-07-02T19:00:00"
-            description="Include events at or before this timestamp."
-          />
-          <QueryExample
-            query="@after:2026-07-02T18:00:00"
-            description="Include events after this timestamp."
-          />
-          <QueryExample
-            query="@before:2026-07-02T19:00:00"
-            description="Include events before this timestamp."
-          />
-        </tbody>
-      </Table>
+      <div class="table-responsive">
+        <table class="table table-sm table-bordered table-hover">
+          <tbody>
+            <QueryExample
+              query="@from:2026-07-02T18:00:00"
+              description="Include events at or after this timestamp."
+            />
+            <QueryExample
+              query="@to:2026-07-02T19:00:00"
+              description="Include events at or before this timestamp."
+            />
+            <QueryExample
+              query="@after:2026-07-02T18:00:00"
+              description="Include events after this timestamp."
+            />
+            <QueryExample
+              query="@before:2026-07-02T19:00:00"
+              description="Include events before this timestamp."
+            />
+          </tbody>
+        </table>
+      </div>
 
       <h6>Alert State</h6>
-      <Table bordered hover responsive size="sm">
-        <tbody>
-          <QueryExample
-            query="is:archived"
-            description="Show archived alerts."
-          />
-          <QueryExample
-            query="-is:archived"
-            description="Show alerts that are not archived."
-          />
-          <QueryExample
-            query="is:escalated"
-            description="Show escalated alerts."
-          />
-          <QueryExample
-            query="-is:escalated"
-            description="Show alerts that are not escalated."
-          />
-        </tbody>
-      </Table>
+      <div class="table-responsive">
+        <table class="table table-sm table-bordered table-hover">
+          <tbody>
+            <QueryExample
+              query="is:archived"
+              description="Show archived alerts."
+            />
+            <QueryExample
+              query="-is:archived"
+              description="Show alerts that are not archived."
+            />
+            <QueryExample
+              query="is:escalated"
+              description="Show escalated alerts."
+            />
+            <QueryExample
+              query="-is:escalated"
+              description="Show alerts that are not escalated."
+            />
+          </tbody>
+        </table>
+      </div>
 
       <h6>Negation</h6>
       <p>
@@ -274,9 +283,9 @@ function About() {
         </Show>
 
         <p>
-          <Button
-            variant="primary"
-            size="sm"
+          <button
+            type="button"
+            class="btn btn-primary btn-sm"
             disabled={check().status === "checking" || !version()?.version}
             onClick={checkForUpdates}
           >
@@ -284,9 +293,9 @@ function About() {
               when={check().status === "checking"}
               fallback={"Check for updates"}
             >
-              <Spinner animation="border" size="sm" /> Checking...
+              <span class="spinner-border spinner-border-sm" /> Checking...
             </Show>
-          </Button>
+          </button>
         </p>
 
         <Switch>
