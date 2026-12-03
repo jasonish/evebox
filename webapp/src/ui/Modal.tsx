@@ -77,6 +77,8 @@ function ModalDialog(props: {
   let wanted = false;
   // Between Bootstrap's show and hidden events.
   let visible = false;
+  let opening = false;
+  let dismissAfterEnter = false;
   let disposed = false;
   let opener: Element | null = null;
 
@@ -90,27 +92,51 @@ function ModalDialog(props: {
     }
   };
 
-  // Bootstrap sees Escape only while the focus is inside the modal,
-  // which it is not until the show transition has finished.
+  // Bootstrap only sees Escape inside the modal. During the enter
+  // transition it also ignores hide(), so remember the request ourselves.
   const onDocumentKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== "Escape" || !wanted) {
+      return;
+    }
     const target = event.target;
-    if (
-      event.key === "Escape" &&
-      wanted &&
-      !(target instanceof Element && target.closest(".modal"))
-    ) {
+    const targetModal = target instanceof Element && target.closest(".modal");
+    if (opening && targetModal === element) {
+      dismissAfterEnter = true;
+    } else if (!targetModal) {
       props.onHide();
     }
   };
 
   const create = () => {
     const created = new BootstrapModal(element);
+    let backdropPress = false;
     document.addEventListener("keydown", onDocumentKeyDown);
     element.addEventListener("show.bs.modal", () => {
       visible = true;
+      opening = true;
+      backdropPress = false;
       opener = document.activeElement;
     });
-    element.addEventListener("shown.bs.modal", sync);
+    element.addEventListener("shown.bs.modal", () => {
+      opening = false;
+      const dismiss = dismissAfterEnter;
+      dismissAfterEnter = false;
+      if (dismiss && wanted) {
+        props.onHide();
+      }
+      sync();
+    });
+    // Match Bootstrap's backdrop gesture: both the press and click must
+    // target the overlay, not a drag starting inside the dialog.
+    element.addEventListener("mousedown", (event) => {
+      backdropPress = opening && event.target === element;
+    });
+    element.addEventListener("click", (event) => {
+      if (opening && wanted && backdropPress && event.target === element) {
+        dismissAfterEnter = true;
+      }
+      backdropPress = false;
+    });
     element.addEventListener("hide.bs.modal", (event) => {
       // Bootstrap is closing the modal on the user's request. `show`
       // decides, so cancel this and ask the owner instead.
@@ -144,6 +170,9 @@ function ModalDialog(props: {
       () => props.show,
       (show) => {
         wanted = show;
+        if (!show) {
+          dismissAfterEnter = false;
+        }
         if (!modal) {
           if (!show) {
             // Closed again before it was ever shown.
