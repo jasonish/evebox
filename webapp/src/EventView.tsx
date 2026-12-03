@@ -23,15 +23,7 @@ import { archiveAggregateAlert } from "./api";
 import { Tab, Tabs } from "./ui/Tabs";
 import { Toast } from "./ui/Toast";
 import { prettyPrintJson } from "pretty-print-json";
-import {
-  AggregateAlert,
-  EcsGeo,
-  EveDns,
-  EveSsh,
-  EveTls,
-  Event,
-  EventWrapper,
-} from "./types";
+import { EcsGeo, EveDns, EveSsh, EveTls, Event, EventWrapper } from "./types";
 import { parse_timestamp } from "./datetime";
 import { parseRule, RuleOption, ruleReferences } from "./rule";
 import { automaticPcapSource, pcapErrorMessage } from "./PcapDownload";
@@ -40,8 +32,13 @@ import { eventFiles, FileActions } from "./FileDownload";
 import { FlowEvents } from "./FlowEvents";
 import { formatAddressWithPort, formatEventDescription } from "./formatters";
 import { tinykeys } from "tinykeys";
-import { eventIsArchived, eventIsEscalated, eventSetArchived } from "./event";
-import { eventStore } from "./eventstore";
+import { eventIsArchived, eventIsEscalated } from "./event";
+import {
+  eventStore,
+  loadEvents,
+  markEventsArchived,
+  setEventEscalations,
+} from "./eventstore";
 import { addError, addNotification } from "./Notifications";
 import { eventNameFromType } from "./Events";
 import { EventServiceConfig, serverConfig } from "./config";
@@ -404,17 +401,28 @@ export function EventView() {
       });
   });
 
+  function activeListEvent(id: string) {
+    const active = eventStore.active;
+    // SQLite can return a numeric ID for a fetched event and a string ID
+    // for the corresponding aggregate in the list.
+    return active && String(active._id) === String(id) ? active : null;
+  }
+
   const refreshEvent = () => {
     getEventById(params.id)
       .then((event) => {
-        if (eventStore.active && eventStore.active._id == params.id) {
-          // Copy (by reference) the metadata and tags from the partial
-          // event in the store so the archive and escalation states are
-          // reflected when the user clicks back to the alerts view.
-          event._metadata = eventStore.active._metadata;
-          event._source.tags = eventStore.active._source.tags;
-        }
-        setEvent(event);
+        const active = activeListEvent(params.id);
+        // Use the list's reactive metadata and tags for display. All
+        // updates to those fields go through the store's writers.
+        setEvent(
+          active
+            ? {
+                ...event,
+                _metadata: active._metadata,
+                _source: { ...event._source, tags: active._source.tags },
+              }
+            : event,
+        );
       })
       .catch(() => {
         setEvent(undefined);
@@ -736,9 +744,13 @@ export function EventView() {
 
   function archiveAlertEvent(ev: EventWrapper) {
     if (ev._metadata) {
-      const alert = ev as AggregateAlert;
-      archiveAggregateAlert(alert).then(() => {});
-      eventSetArchived(alert);
+      const active = activeListEvent(ev._id);
+      archiveAggregateAlert(ev).then(() => {});
+      // The old detail view only updated the cached row when it could
+      // share an existing tags array with it.
+      if (active?._source.tags) {
+        markEventsArchived([active]);
+      }
     } else {
       archiveEvent(ev);
     }
@@ -747,11 +759,15 @@ export function EventView() {
   }
 
   async function escalate() {
-    let ev = event();
+    const ev = event();
     if (ev) {
       if (isAggregateAlert()) {
+        const active = activeListEvent(ev._id);
+        const count = ev._metadata!.count;
         await API.escalateAggregateAlert(ev);
-        ev._metadata!.escalated_count = ev._metadata!.count;
+        if (active) {
+          setEventEscalations([{ event: active, count }]);
+        }
       } else {
         await API.escalateEvent(ev);
       }
@@ -760,11 +776,14 @@ export function EventView() {
   }
 
   async function deEscalate() {
-    let ev = event();
+    const ev = event();
     if (ev) {
       if (isAggregateAlert()) {
+        const active = activeListEvent(ev._id);
         await API.deEscalateAggregateAlert(ev);
-        ev._metadata!.escalated_count = 0;
+        if (active) {
+          setEventEscalations([{ event: active, count: 0 }]);
+        }
       } else {
         await API.deEscalateEvent(ev);
       }
@@ -950,8 +969,7 @@ export function EventView() {
         return archiveEvent(selectedEvent);
       })
       .then(() => {
-        eventStore.events = [];
-        eventStore.active = null;
+        loadEvents([]);
         addNotification(
           "Auto-archive filter successfully added and matching events archived.",
         );

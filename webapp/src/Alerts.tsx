@@ -35,14 +35,19 @@ import { tinykeys } from "tinykeys";
 import { scrollToClass } from "./scroll";
 import { Transition } from "solid-transition-group";
 import { getViewSize } from "./settings";
-import {
-  eventIsArchived,
-  eventSetArchived,
-  eventSetEscalated,
-  Tag,
-} from "./event";
+import { eventIsArchived, Tag } from "./event";
 import { IdleTimer } from "./idletimer";
-import { eventStore } from "./eventstore";
+import {
+  eventStore,
+  loadEvents,
+  markEventsArchived,
+  resetEventStore,
+  setActiveEvent,
+  setEventEscalations,
+  setSelected,
+  toggleEventSelected,
+  updateEventList,
+} from "./eventstore";
 import { Logger } from "./util";
 import { SensorSelect } from "./common/SensorSelect";
 import { RefreshButton } from "./common/RefreshButton";
@@ -96,7 +101,7 @@ export function AlertState(props: any) {
       location.pathname === `${viewPath}/${eventStore.active._id}`;
 
     if (!isRestoringEvent) {
-      eventStore.reset();
+      resetEventStore();
     }
   });
 
@@ -253,23 +258,20 @@ export function Alerts() {
       },
     });
 
-    if (eventStore.events.length > 0 && view == View.Inbox) {
-      // Find events that may now be archived.
-      let i = eventStore.events.length;
-      while (i--) {
-        if (eventIsArchived(eventStore.events[i])) {
-          logger.log(`Removing event at index ${i} as it is now archived`);
-          eventStore.events.splice(i, 1);
-        }
+    const storedEvents = eventStore.events;
+    let remainingCount = storedEvents.length;
+    if (remainingCount > 0 && view === View.Inbox) {
+      // An event may have been archived in the detail view before Back.
+      const remaining = storedEvents.filter((event) => !eventIsArchived(event));
+      const savedCursor = eventStore.cursor;
+      if (remaining.length !== remainingCount) {
+        updateEventList(remaining);
       }
-      if (eventStore.cursor > eventStore.events.length - 1) {
-        setCursor(eventStore.events.length - 1);
-      } else {
-        setCursor(eventStore.cursor);
-      }
+      remainingCount = remaining.length;
+      setCursor(Math.min(savedCursor, remainingCount - 1));
     }
 
-    if (eventStore.events.length === 0) {
+    if (remainingCount === 0) {
       if (QUEUE_SIZE() === 0) {
         refresh();
       }
@@ -327,7 +329,7 @@ export function Alerts() {
   createEffect(() => {
     let checked = false;
     let indeterminate = false;
-    const selected = getSelectedIndexes();
+    const selected = getSelectedEvents();
     if (selected.length === 0) {
       checked = false;
       indeterminate = false;
@@ -345,13 +347,10 @@ export function Alerts() {
   });
 
   function toggleSelected(i: number) {
-    let event = visibleEvents()[i];
-    if (!event.__private) {
-      event.__private = {
-        selected: false,
-      };
+    const event = visibleEvents()[i];
+    if (event) {
+      toggleEventSelected(event);
     }
-    event.__private.selected = !event.__private.selected;
   }
 
   // Effect to subscribe to all actions that should trigger a refresh.
@@ -378,12 +377,11 @@ export function Alerts() {
     let sortOrder = searchParams.sortOrder || DEFAULT_SORTORDER;
     if (prev) {
       console.log("updating sort order");
-      let events: EventWrapper[] = [];
       untrack(() => {
-        events.push(...eventStore.events);
+        const events = eventStore.events.slice();
+        sortAlerts(events, sortBy, sortOrder);
+        updateEventList(events);
       });
-      sortAlerts(events, sortBy, sortOrder);
-      eventStore.events = events;
     } else {
       console.log("**** IGNORING sort");
     }
@@ -435,19 +433,8 @@ export function Alerts() {
           setTimedOut(response.timed_out);
           const events: EventWrapper[] = response.events;
           sortAlerts(events, getSortBy(), getSortOrder());
-          events.forEach((event) => {
-            event.__private = {
-              selected: false,
-            };
-          });
-
-          if (eventStore.events.length === 0 && events.length === 0) {
-            // Do nothing...
-          } else {
-            batch(() => {
-              eventStore.events = events;
-              eventStore.active = null;
-            });
+          if (eventStore.events.length > 0 || events.length > 0) {
+            loadEvents(events);
             logger.log(`Fetch ${events.length} events`);
           }
         })
@@ -521,91 +508,103 @@ export function Alerts() {
     setSearchParams({ q: undefined });
   };
 
-  // Get the indexes of all event rows that are selected.
-  function getSelectedIndexes(): number[] {
-    let selected: number[] = [];
-    visibleEvents().forEach((e, i) => {
-      if (e.__private?.selected) {
-        selected.push(i);
-      }
-    });
-    selected.reverse();
-    return selected;
+  function getSelectedEvents(): EventWrapper[] {
+    return visibleEvents()
+      .filter((event) => eventStore.selected[event._id] === true)
+      .reverse();
   }
 
   function archiveSelected(): boolean {
-    const selected = getSelectedIndexes();
-    if (selected.length === 0) {
+    const events = getSelectedEvents();
+    if (events.length === 0) {
       return false;
     }
-    for (const i of selected) {
-      archiveByRelIndex(i);
-    }
+    archiveEvents(events);
     return true;
   }
 
   // Archive an event by its relative index (visible index).
   function archiveByRelIndex(i: number) {
     const event = visibleEvents()[i];
-    if (!event) {
-      return;
+    if (event) {
+      archiveEvents([event]);
     }
-    return archiveByEvent(event);
   }
 
-  function archiveByEvent(event: EventWrapper) {
-    let ignore = API.archiveAggregateAlert(event);
+  function archiveEvents(events: EventWrapper[]) {
+    for (const event of events) {
+      API.archiveAggregateAlert(event);
+    }
     if (view === View.Inbox) {
-      removeEventFromView(event);
+      removeEventsFromView(events);
     } else {
-      eventSetArchived(event);
+      markEventsArchived(events);
     }
   }
 
-  function removeEventFromView(event: EventWrapper) {
-    const relIndex = visibleEvents().indexOf(event);
-    const absIndex = eventStore.events.indexOf(event);
-    if (absIndex < 0) {
-      return;
-    }
-    eventStore.events.splice(absIndex, 1);
-    if (relIndex > -1) {
-      if (cursor() > 0 && cursor() > relIndex) {
-        setCursor(cursor() - 1);
+  function removeEventsFromView(events: EventWrapper[]) {
+    const remaining = eventStore.events.slice();
+    const offset = getOffset();
+    const end = offset + getRowCount();
+    let nextCursor = cursor();
+    let removed = false;
+    for (const event of events) {
+      const absIndex = remaining.indexOf(event);
+      if (absIndex < 0) {
+        continue;
       }
-      if (cursor() > visibleEvents().length - 1) {
-        setCursor(Math.max(0, cursor() - 1));
+      const relIndex = remaining.slice(offset, end).indexOf(event);
+      remaining.splice(absIndex, 1);
+      removed = true;
+      if (relIndex >= 0) {
+        if (nextCursor > 0 && nextCursor > relIndex) {
+          nextCursor--;
+        }
+        if (nextCursor >= remaining.slice(offset, end).length) {
+          nextCursor = Math.max(0, nextCursor - 1);
+        }
       }
     }
+    if (removed) {
+      batch(() => {
+        setCursor(nextCursor);
+        updateEventList(remaining);
+      });
+    }
+  }
+
+  function toggleEscalations(events: EventWrapper[]) {
+    const updates = events.map((event) => {
+      const { count, escalated_count } = event._metadata!;
+      const markEscalated = count !== escalated_count;
+      return { event, count: markEscalated ? count : 0, markEscalated };
+    });
+    const requests = updates.map(({ event, markEscalated }) =>
+      markEscalated
+        ? API.escalateAggregateAlert(event)
+        : API.unescalateAggregateAlert(event),
+    );
+    // Optimistically update the state of every affected row together.
+    batch(() => setEventEscalations(updates));
+    return requests;
   }
 
   function escalate(i: number): Promise<any> {
-    let event = visibleEvents()[i];
-    if (event._metadata!.count != event._metadata!.escalated_count) {
-      // Optimistically set event as escalated.
-      eventSetEscalated(event);
-      event._metadata!.escalated_count = event._metadata!.count;
-
-      return API.escalateAggregateAlert(event);
-    } else {
-      event._metadata!.escalated_count = 0;
-      return API.unescalateAggregateAlert(event);
-    }
+    const event = visibleEvents()[i];
+    return toggleEscalations([event])[0];
   }
 
   function escalateSelected(): boolean {
-    const selected = getSelectedIndexes();
-    if (selected.length === 0) {
+    const events = getSelectedEvents();
+    if (events.length === 0) {
       return false;
     }
-    for (const i of selected) {
-      escalate(i);
-    }
+    toggleEscalations(events);
     return true;
   }
 
   function toggleSelectAll() {
-    if (getSelectedIndexes().length > 0) {
+    if (getSelectedEvents().length > 0) {
       unselectAll();
     } else {
       selectAll();
@@ -615,41 +614,33 @@ export function Alerts() {
   function isAllSelected(): boolean {
     return (
       visibleEvents().length > 0 &&
-      getSelectedIndexes().length === visibleEvents().length
+      getSelectedEvents().length === visibleEvents().length
     );
   }
 
   function selectAll() {
-    visibleEvents().forEach((event) => {
-      event.__private.selected = true;
-    });
+    setSelected(visibleEvents(), true);
   }
 
   function unselectAll() {
-    visibleEvents().forEach((event) => {
-      event.__private.selected = false;
-    });
+    setSelected(visibleEvents(), false);
   }
 
-  function navigateToEvent(event: EventWrapper) {
+  function navigateToEvent(event: EventWrapper, index: number) {
+    const path = location.pathname;
+    const id = event._id;
+    const offset = getOffset();
     // Run in batch so no effects are triggered as we navigate away at the end.
     batch(() => {
-      console.log(`Navigating to event ${event._id}`);
-      eventStore.setActive(event, location.pathname);
-      eventStore.viewOffset = getOffset();
-      eventStore.cursor = cursor();
-      console.log(`EVENT_STORE.active._id=${eventStore.active?._id}`);
-      navigate(`${location.pathname}/${event._id}`, {
-        state: {
-          referer: location.pathname,
-        },
-      });
+      console.log(`Navigating to event ${id}`);
+      setActiveEvent(event, path, offset, index);
+      navigate(`${path}/${id}`, { state: { referer: path } });
     });
   }
 
   function openEventAtCursor() {
-    let event = visibleEvents()[cursor()];
-    navigateToEvent(event);
+    const index = cursor();
+    navigateToEvent(visibleEvents()[index], index);
   }
 
   function blurInputs() {
@@ -663,11 +654,10 @@ export function Alerts() {
   }
 
   function selectBySignatureId(signatureId: number) {
-    for (let event of visibleEvents()) {
-      if (event._source.alert?.signature_id === signatureId) {
-        event.__private.selected = true;
-      }
-    }
+    const matching = visibleEvents().filter(
+      (event) => event._source.alert?.signature_id === signatureId,
+    );
+    setSelected(matching, true);
   }
 
   function filterForSignatureId(signatureId: number) {
@@ -788,7 +778,7 @@ export function Alerts() {
             updated > 0 &&
             (count === 1 || (unfiltered && updated === count));
           if (view === View.Inbox && completeAggregate) {
-            removeEventFromView(selectedEvent);
+            removeEventsFromView([selectedEvent]);
           } else {
             refresh();
           }
@@ -813,9 +803,7 @@ export function Alerts() {
       }
       return params.signature_id == e._source?.alert?.signature_id;
     });
-    for (let event of matchingEvents) {
-      archiveByEvent(event);
-    }
+    archiveEvents(matchingEvents);
     addNotification(
       `Auto-archive filter successfully added and ${matchingEvents.length} events archived.`,
     );
@@ -863,12 +851,12 @@ export function Alerts() {
                 Unselect All
               </button>
             </Show>
-            <Show when={getSelectedIndexes().length > 0}>
+            <Show when={getSelectedEvents().length > 0}>
               <button class={"btn btn-secondary"} onClick={archiveSelected}>
                 Archive
               </button>
             </Show>
-            <Show when={getSelectedIndexes().length > 0}>
+            <Show when={getSelectedEvents().length > 0}>
               <button class={"btn btn-secondary"} onClick={escalateSelected}>
                 Escalate
               </button>
@@ -1020,8 +1008,9 @@ export function Alerts() {
                               "event-row": true,
                             }}
                             onClick={() => {
-                              setCursor(i);
-                              navigateToEvent(event);
+                              const index = i();
+                              setCursor(index);
+                              navigateToEvent(event, index);
                             }}
                           >
                             <td>
@@ -1032,7 +1021,9 @@ export function Alerts() {
                             <td onClick={(e) => e.stopPropagation()}>
                               <input
                                 type={"checkbox"}
-                                checked={event.__private?.selected}
+                                checked={
+                                  eventStore.selected[event._id] === true
+                                }
                                 class={"form-check-input"}
                                 style={"margin-top: 7px;"}
                                 onChange={() => toggleSelected(i())}
