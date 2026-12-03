@@ -81,6 +81,10 @@ function gapMessage(row: LiveGapRow): string {
 
 type LiveRow = LiveEventRow | LiveGapRow;
 
+function isPageHidden() {
+  return document.visibilityState === "hidden";
+}
+
 export function Live() {
   const [searchParams, setSearchParams] = useSearchParams<{
     event_type?: string;
@@ -97,9 +101,9 @@ export function Live() {
   // hidden until the page is shown again, so a hidden page with rows
   // churning through it grows without bound. Events keep arriving and
   // are counted, with the newest kept for display when shown again.
-  const [hidden, setHidden] = createSignal(
-    document.visibilityState === "hidden",
-  );
+  // Stream callbacks read the browser's visibility directly so a flush
+  // or parking callback in the same visibilitychange sees the new state.
+  const [hidden, setHidden] = createSignal(isPageHidden());
   const [connection, setConnection] =
     createSignal<LiveConnection>("connecting");
   // The feed's status from the server, null until the first one arrives.
@@ -167,11 +171,11 @@ export function Live() {
     return kept;
   }
 
-  function flush() {
+  function flush(isPaused: boolean) {
     if (incoming.length === 0) {
       return;
     }
-    if (paused() || hidden()) {
+    if (isPaused || isPageHidden()) {
       setPendingCount(incoming.length);
       return;
     }
@@ -214,6 +218,8 @@ export function Live() {
     // every FLUSH_INTERVAL_MS. Evicted gap markers are folded into that
     // gap.
     const max = maxRows();
+    const isPaused = paused();
+    const isHidden = isPageHidden();
     if (incomingEvents > max) {
       let removedEvents = 0;
       while (incomingEvents > max && incoming.length > 0) {
@@ -228,11 +234,11 @@ export function Live() {
       }
       pausedDropped += removedEvents;
       pausedReasons.add(
-        paused() ? REASON_PAUSED : hidden() ? REASON_HIDDEN : REASON_CLIENT,
+        isPaused ? REASON_PAUSED : isHidden ? REASON_HIDDEN : REASON_CLIENT,
       );
       setDropped((n) => n + removedEvents);
     }
-    if (paused() || hidden()) {
+    if (isPaused || isHidden) {
       setPendingCount(incoming.length);
     }
   }
@@ -360,16 +366,18 @@ export function Live() {
   }
 
   function togglePaused() {
-    setPaused((p) => !p);
-    if (!paused()) {
-      flush();
+    const nextPaused = !paused();
+    setPaused(nextPaused);
+    if (!nextPaused) {
+      flush(nextPaused);
     }
   }
 
   function onVisibilityChange() {
-    setHidden(document.visibilityState === "hidden");
-    if (!hidden()) {
-      flush();
+    const nextHidden = isPageHidden();
+    setHidden(nextHidden);
+    if (!nextHidden) {
+      flush(paused());
     }
   }
 
@@ -433,7 +441,7 @@ export function Live() {
         connect();
       },
     );
-    flushTimer = window.setInterval(flush, FLUSH_INTERVAL_MS);
+    flushTimer = window.setInterval(() => flush(paused()), FLUSH_INTERVAL_MS);
     rateTimer = window.setInterval(() => {
       setRate(eventRate.sample(received(), feedStatus()));
     }, 1000);
