@@ -114,12 +114,12 @@ function sameFilters(a: string[], b: string[]): boolean {
 
 export function Events() {
   const navigate = useNavigate();
-  const [isLoading, setIsLoading] = createSignal(false);
   const [events, setEvents] = createSignal<EventWrapper[]>([], {
     equals: (prev, next) => {
       return false;
     },
   });
+  const [refreshVersion, setRefreshVersion] = createSignal(0);
   const [eventTypeCounts, setEventTypeCounts] = createSignal<
     API.AggResponseRow[]
   >([]);
@@ -190,8 +190,48 @@ export function Events() {
     }
   }
 
-  createEffect(eventsParams, (params) => {
-    loadEvents(params);
+  const request = createMemo(() => ({
+    params: eventsParams(),
+    refreshVersion: refreshVersion(),
+  }));
+  const [settledRequest, setSettledRequest] =
+    createSignal<ReturnType<typeof request>>();
+  // Disable paging as soon as the requested page changes, rather than a
+  // flush later when the fetch effect has run.
+  const isLoading = createMemo(() => request() !== settledRequest());
+
+  createEffect(request, (current) => {
+    let superseded = false;
+    API.getEvents(current.params)
+      .then((response) => {
+        if (superseded) return;
+        if (response.events) {
+          console.log(`Received ${response.events.length} events`);
+          const events: EventWrapper[] = response.events;
+          if (current.params.order === "asc") {
+            events.reverse();
+          }
+
+          setEvents(events);
+        } else {
+          console.log(`ERROR: Response contained no data`);
+          console.log(response);
+          setEvents([]);
+        }
+      })
+      .finally(() => {
+        if (superseded) return;
+        setSettledRequest(current);
+
+        if (events().length > 0 && cursor() > events().length - 1) {
+          setCursor(events().length - 1);
+        } else if (events().length === 0) {
+          setCursor(0);
+        }
+      });
+    return () => {
+      superseded = true;
+    };
   });
 
   createEffect(eventTypeCountsQuery, (query) => {
@@ -209,7 +249,7 @@ export function Events() {
   }
 
   function refreshEvents() {
-    loadEvents(eventsParams());
+    setRefreshVersion((version) => version + 1);
     const query = eventTypeCountsQuery();
     if (query !== undefined) {
       loadEventTypeCounts(query);
@@ -252,36 +292,6 @@ export function Events() {
       from: searchParams.from || undefined,
       to: searchParams.to || undefined,
     };
-  }
-
-  function loadEvents(params: EventsQueryParams) {
-    setIsLoading(true);
-
-    API.getEvents(params)
-      .then((response) => {
-        if (response.events) {
-          console.log(`Received ${response.events.length} events`);
-          const events: EventWrapper[] = response.events;
-          if (params.order === "asc") {
-            events.reverse();
-          }
-
-          setEvents(events);
-        } else {
-          console.log(`ERROR: Response contained no data`);
-          console.log(response);
-          setEvents([]);
-        }
-      })
-      .finally(() => {
-        setIsLoading(false);
-
-        if (events().length > 0 && cursor() > events().length - 1) {
-          setCursor(events().length - 1);
-        } else if (events().length === 0) {
-          setCursor(0);
-        }
-      });
   }
 
   function gotoOldest() {
