@@ -625,11 +625,13 @@ export function Live() {
         <div class="row">
           <div class="col mt-2 d-flex align-items-center flex-wrap app-live-status">
             <span
-              class="badge me-2 font-monospace app-live-rate"
-              classList={{
-                "text-bg-primary": rate() > 0,
-                "text-bg-secondary": rate() === 0,
-              }}
+              class={[
+                "badge me-2 font-monospace app-live-rate",
+                {
+                  "text-bg-primary": rate() > 0,
+                  "text-bg-secondary": rate() === 0,
+                },
+              ]}
               title="Events per second"
             >
               {rate()}/s
@@ -724,12 +726,14 @@ function LiveEventRowView(props: { row: LiveEventRow }) {
 
   return (
     <tr
-      class="app-live-row"
-      classList={{
-        "table-info": isAlert && severity! > 2,
-        "table-warning": isAlert && severity === 2,
-        "table-danger": isAlert && severity === 1,
-      }}
+      class={[
+        "app-live-row",
+        {
+          "table-info": isAlert && severity! > 2,
+          "table-warning": isAlert && severity === 2,
+          "table-danger": isAlert && severity === 1,
+        },
+      ]}
     >
       <td class="app-col-timestamp">
         <TimestampCell timestamp={source.timestamp} />

@@ -649,7 +649,7 @@ function Panel(props: {
 
   return (
     <div
-      classList={{
+      class={{
         card: true,
         "topview-panel": true,
         "h-100": !props.table || props.fill,
@@ -679,7 +679,7 @@ function Panel(props: {
         </div>
       </div>
       <div
-        classList={{
+        class={{
           "card-body": true,
           "p-0": props.table,
           "p-2": !props.table,
@@ -843,7 +843,7 @@ function FeedTable(props: {
             <For each={props.items}>
               {(item) => (
                 <tr
-                  classList={{
+                  class={{
                     "topview-fresh": Date.now() - item.at < 10000,
                   }}
                 >
@@ -1027,7 +1027,7 @@ function DhcpClientsTable(props: {
           <tbody>
             <For each={props.clients}>
               {(c) => (
-                <tr classList={{ "topview-fresh": Date.now() - c.at < 10000 }}>
+                <tr class={{ "topview-fresh": Date.now() - c.at < 10000 }}>
                   <td class="text-nowrap">{fmtTime(c.at)}</td>
                   <td class="text-nowrap">
                     <SearchLink target="_blank" field="@mac" value={c.mac}>
@@ -1133,10 +1133,7 @@ function DhcpServersTable(props: { rows: DhcpServerRow[] }) {
                 </td>
                 <td class="text-end">{row.offers.toLocaleString()}</td>
                 <td class="text-end">{row.acks.toLocaleString()}</td>
-                <td
-                  class="text-end"
-                  classList={{ "text-danger": row.naks > 0 }}
-                >
+                <td class={["text-end", { "text-danger": row.naks > 0 }]}>
                   {row.naks.toLocaleString()}
                 </td>
               </tr>
@@ -2291,7 +2288,7 @@ export function TopView() {
               title="DNS Names"
               window={windowLabel()}
               extra={
-                <span classList={{ "text-warning": view().newCounts.dns > 0 }}>
+                <span class={{ "text-warning": view().newCounts.dns > 0 }}>
                   {view().newCounts.dns} new
                 </span>
               }
@@ -2306,7 +2303,7 @@ export function TopView() {
               window={windowLabel()}
               tooltip="TLS and QUIC server names (SNI)."
               extra={
-                <span classList={{ "text-warning": view().newCounts.sni > 0 }}>
+                <span class={{ "text-warning": view().newCounts.sni > 0 }}>
                   {view().newCounts.sni} new
                 </span>
               }
@@ -2355,9 +2352,7 @@ export function TopView() {
                 window={windowLabel()}
                 tooltip="Addresses sending DHCP offers and acknowledgements. More than one can mean a misconfigured or rogue DHCP server, though relays and separate networks also show up here."
                 extra={
-                  <span
-                    classList={{ "text-warning": view().dhcpServerCount > 1 }}
-                  >
+                  <span class={{ "text-warning": view().dhcpServerCount > 1 }}>
                     {view().dhcpServerCount}{" "}
                     {view().dhcpServerCount === 1 ? "server" : "servers"}
                   </span>
@@ -2395,7 +2390,7 @@ export function TopView() {
             </div>
           </Show>
           <div
-            classList={{
+            class={{
               "col-6": showMacs(),
               "col-12": !showMacs(),
             }}

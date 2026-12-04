@@ -510,7 +510,7 @@ export function Events() {
                           <>
                             <tr
                               onClick={() => openEventById(event._id)}
-                              classList={{
+                              class={{
                                 "table-info": severity! > 2,
                                 "table-warning": severity === 2,
                                 "table-danger": severity === 1,
@@ -708,8 +708,10 @@ function EventTypeSummary(props: {
     >
       <button
         type="button"
-        class="btn app-event-summary-card d-flex flex-column align-items-center justify-content-center px-3 py-2"
-        classList={{ active: !props.selected }}
+        class={[
+          "btn app-event-summary-card d-flex flex-column align-items-center justify-content-center px-3 py-2",
+          { active: !props.selected },
+        ]}
         aria-pressed={!props.selected ? "true" : "false"}
         onClick={() => props.select(undefined)}
       >
@@ -722,8 +724,10 @@ function EventTypeSummary(props: {
         {(row) => (
           <button
             type="button"
-            class="btn app-event-summary-card d-flex flex-column align-items-center justify-content-center px-3 py-2"
-            classList={{ active: props.selected === row.key }}
+            class={[
+              "btn app-event-summary-card d-flex flex-column align-items-center justify-content-center px-3 py-2",
+              { active: props.selected === row.key },
+            ]}
             aria-pressed={props.selected === row.key ? "true" : "false"}
             onClick={() => props.select(String(row.key))}
           >

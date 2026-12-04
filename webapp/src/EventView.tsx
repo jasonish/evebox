@@ -1184,7 +1184,7 @@ export function EventView() {
                 </Show>
 
                 <Show when={srcIpDns() || destIpDns()}>
-                  <div classList={{ card: true, "mt-2": !!eventDetails() }}>
+                  <div class={{ card: true, "mt-2": !!eventDetails() }}>
                     <div class="card-header">
                       DNS Hostnames
                       <span

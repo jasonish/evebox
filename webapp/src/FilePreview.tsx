@@ -600,8 +600,10 @@ function TextView(props: { data: Uint8Array; total: number | null }) {
           </div>
         </div>
         <pre
-          class="card-body app-file-content app-file-text font-monospace small mb-0"
-          classList={{ "app-file-text-wrap": wrap() }}
+          class={[
+            "card-body app-file-content app-file-text font-monospace small mb-0",
+            { "app-file-text-wrap": wrap() },
+          ]}
         >
           <Show when={lineNumbers()} fallback={text()}>
             <For each={lines()}>

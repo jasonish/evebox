@@ -78,7 +78,7 @@ export function LiveButton(props: {
   return (
     <button
       type="button"
-      classList={{
+      class={{
         btn: true,
         "btn-success": status() === "live",
         "btn-warning": status() === "paused",

@@ -880,10 +880,12 @@ export function Alerts() {
         </Show>
 
         <div
-          class="mt-2"
-          classList={{
-            invisible: isLoading() && eventStore.events.length === 0,
-          }}
+          class={[
+            "mt-2",
+            {
+              invisible: isLoading() && eventStore.events.length === 0,
+            },
+          ]}
         >
           <PagerRow
             events={eventStore.events}
@@ -962,7 +964,7 @@ export function Alerts() {
                     return (
                       <>
                         <tr
-                          classList={{
+                          class={{
                             "evebox-row-info table-info": severity > 2,
                             "evebox-row-warning table-warning": severity === 2,
                             "table-danger": severity === 1,
@@ -1250,10 +1252,12 @@ export function Alerts() {
         </Show>
         <Show when={visibleEvents().length > 0}>
           <div
-            class="mt-2"
-            classList={{
-              invisible: isLoading() && eventStore.events.length === 0,
-            }}
+            class={[
+              "mt-2",
+              {
+                invisible: isLoading() && eventStore.events.length === 0,
+              },
+            ]}
           >
             <PagerRow
               events={eventStore.events}

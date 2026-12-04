@@ -164,7 +164,7 @@ export function FlowEvents(props: { event: EventWrapper }) {
                   return (
                     <tr
                       onClick={() => openEvent(event)}
-                      classList={{
+                      class={{
                         "table-info": severity! > 2,
                         "table-warning": severity === 2,
                         "table-danger": severity === 1,
