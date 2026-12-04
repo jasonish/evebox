@@ -80,7 +80,9 @@ const TICK_MS = 1000;
 
 // Event type cards shown before the rest are combined into "Other".
 const MAX_TYPE_CARDS = 10;
-const OTHER_TYPES = "\u0000other";
+const OTHER_TYPES = Symbol("other event types");
+// Keep the old label if a real event type matches the former string key.
+const LEGACY_OTHER_TYPE = "\u0000other";
 
 // A sensor whose last stats event is older than this is left out of the
 // stats row. Suricata logs stats every 8 seconds by default.
@@ -1948,7 +1950,7 @@ export function TopView() {
 
   // At most MAX_TYPE_CARDS event type cards so they fit on one row; past
   // that the smallest are combined into an "Other" card.
-  const eventTypeCards = (): [string, number][] => {
+  const eventTypeCards = (): [string | typeof OTHER_TYPES, number][] => {
     const types = view().eventTypes;
     if (types.length <= MAX_TYPE_CARDS) {
       return types;
@@ -2155,17 +2157,18 @@ export function TopView() {
         <div class="row mt-2 g-2 flex-nowrap">
           <For each={eventTypeCards()} keyed={([type]) => type}>
             {(entry) => {
-              const type = () => entry()[0];
               const count = () => entry()[1];
+              const label = () => {
+                const [type] = entry();
+                return type === OTHER_TYPES || type === LEGACY_OTHER_TYPE
+                  ? "Other"
+                  : eventNameFromType(type) || type;
+              };
               return (
                 <div class="col topview-stat-col">
                   <StatCard
                     value={count().toLocaleString()}
-                    label={
-                      type() === OTHER_TYPES
-                        ? "Other"
-                        : eventNameFromType(type()) || type()
-                    }
+                    label={label()}
                     sub={
                       view().eventsInWindow > 0
                         ? `${((count() / view().eventsInWindow) * 100).toFixed(1)}%`
