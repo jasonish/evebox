@@ -121,6 +121,7 @@ export function Overview() {
     buildChart();
   }
 
+  // Histogram responses check this generation's signal before applying.
   onCleanup(sse.cancelAllSse);
 
   const refreshInputs = () =>
@@ -451,15 +452,20 @@ export function Overview() {
       });
     });
 
-    fetchEventsHistogram(q, timeRange);
+    fetchEventsHistogram(q, timeRange, signal);
   }
 
-  async function fetchEventsHistogram(q: string, timeRange: string) {
+  async function fetchEventsHistogram(
+    q: string,
+    timeRange: string,
+    signal: AbortSignal,
+  ) {
     initChart();
 
     let eventTypes = await API.getEventTypes({
       time_range: timeRange,
     });
+    if (signal.aborted) return;
 
     let labels: number[] = [];
 
@@ -473,6 +479,8 @@ export function Overview() {
       loadingTracker(setLoading, async () => {
         setEventsOverTimeLoading((v) => v + 1);
         let response = await API.histogramTime(request);
+        if (signal.aborted) return;
+
         if (labels.length === 0) {
           response.data.forEach((e) => {
             labels.push(e.time);
