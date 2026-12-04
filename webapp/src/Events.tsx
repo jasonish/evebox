@@ -752,15 +752,10 @@ export function AppProtoBadge(props: {
 
   class?: string;
 }) {
-  if (
-    !props.event._source.app_proto ||
-    props.event._source.app_proto === "failed"
-  ) {
-    return <></>;
-  }
+  const appProto = () => props.event._source.app_proto;
   return (
-    <span class={`badge bg-secondary ${props.class}`}>
-      {props.event._source.app_proto}
-    </span>
+    <Show when={appProto() && appProto() !== "failed"}>
+      <span class={`badge bg-secondary ${props.class}`}>{appProto()}</span>
+    </Show>
   );
 }
