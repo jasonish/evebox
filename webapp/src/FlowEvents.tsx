@@ -344,10 +344,10 @@ function FlowSummary(props: { event: EventWrapper }) {
 
   return (
     <div class="card-body py-1 small border-bottom">
-      <For each={items()}>
-        {([label, value]) => (
+      <For each={items()} keyed={([label]) => label}>
+        {(item) => (
           <span class="me-3 text-nowrap">
-            <span class="text-body-secondary">{label}:</span> {value}
+            <span class="text-body-secondary">{item()[0]}:</span> {item()[1]}
           </span>
         )}
       </For>
