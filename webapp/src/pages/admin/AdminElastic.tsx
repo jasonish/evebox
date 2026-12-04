@@ -27,7 +27,11 @@ interface IndexGroup {
 const DATE_RE = /(\d{4}\.\d{2}\.\d{2})/;
 
 async function fetchIndices(): Promise<IndexStats[]> {
-  return await API.getJson("api/admin/elastic/indices");
+  const response = await fetch("api/admin/elastic/indices");
+  if (!response.ok) {
+    throw new Error(`Index request failed (${response.status})`);
+  }
+  return response.json();
 }
 
 // Group indices by their date suffix so the daily event index and its companion
