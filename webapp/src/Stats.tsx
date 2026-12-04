@@ -127,33 +127,6 @@ export function Stats(): JSX.Element {
     destroyAllCharts();
   });
 
-  createEffect(
-    () =>
-      [
-        TIME_RANGE(),
-        searchParams.min_timestamp,
-        searchParams.max_timestamp,
-        searchParams.sensor,
-      ] as const,
-    ([range, min, max], prev) => {
-      // Stats cannot query All. Wait for the normalized range before loading.
-      if (range === "") {
-        SET_TIME_RANGE("7d");
-        return;
-      }
-      // Normalizing All to Last Week preserves the pinned URL. A user
-      // range change leaves that window and waits for the URL update.
-      if (prev && (prev[0] || "7d") !== range && (min || max)) {
-        setSearchParams({
-          min_timestamp: undefined,
-          max_timestamp: undefined,
-        });
-        return;
-      }
-      refresh();
-    },
-  );
-
   function destroyAllCharts() {
     console.log("Destroying charts...");
     while (charts.length > 0) {
@@ -184,6 +157,34 @@ export function Stats(): JSX.Element {
       max: now.utc().toISOString(),
     };
   });
+
+  createEffect(
+    () =>
+      [
+        TIME_RANGE(),
+        searchParams.min_timestamp,
+        searchParams.max_timestamp,
+        searchParams.sensor,
+        timeWindow(),
+      ] as const,
+    ([range, min, max, sensor, requestedWindow], prev) => {
+      // Stats cannot query All. Wait for the normalized range before loading.
+      if (range === "") {
+        SET_TIME_RANGE("7d");
+        return;
+      }
+      // Normalizing All to Last Week preserves the pinned URL. A user
+      // range change leaves that window and waits for the URL update.
+      if (prev && (prev[0] || "7d") !== range && (min || max)) {
+        setSearchParams({
+          min_timestamp: undefined,
+          max_timestamp: undefined,
+        });
+        return;
+      }
+      if (requestedWindow) loadData(sensor, requestedWindow);
+    },
+  );
 
   // Simplified navigation functions
   function navigateToPrevious() {

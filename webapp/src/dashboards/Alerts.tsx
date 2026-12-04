@@ -115,17 +115,14 @@ export function AlertsDashboard() {
 
   onCleanup(sse.cancelAllSse);
 
-  // refresh must return nothing: Solid 2 treats an effect's return as cleanup.
-  createEffect(
-    () =>
-      [
-        TIME_RANGE(),
-        searchParams.sensor,
-        searchParams.q,
-        excludeArchived(),
-      ] as const,
-    refresh,
-  );
+  const refreshInputs = () =>
+    [
+      TIME_RANGE(),
+      searchParams.sensor,
+      searchParams.q,
+      excludeArchived(),
+    ] as const;
+  createEffect(refreshInputs, refresh);
 
   function buildChart(response: any) {
     const dataValues: number[] = [];
@@ -178,19 +175,20 @@ export function AlertsDashboard() {
     histogram = new Chart(ctx, config);
   }
 
-  function refresh() {
+  function refresh(
+    [timeRange, sensor, query, archived] = refreshInputs(),
+  ): void {
     console.log("Alerts.refresh");
     const signal = sse.nextGeneration();
-    const timeRange = TIME_RANGE();
 
     let queryString = [];
-    if (searchParams.q) {
-      queryString.push(searchParams.q);
+    if (query) {
+      queryString.push(query);
     }
-    if (searchParams.sensor) {
-      queryString.push(`host:${searchParams.sensor}`);
+    if (sensor) {
+      queryString.push(`host:${sensor}`);
     }
-    if (excludeArchived()) {
+    if (archived) {
       queryString.push("-is:archived");
     }
 

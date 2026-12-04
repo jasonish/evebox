@@ -111,12 +111,8 @@ export function Address() {
 
   onCleanup(sse.cancelAllSse);
 
-  // forceRefresh must return nothing: Solid 2 treats an effect's return as cleanup.
-  createEffect(() => [TIME_RANGE(), params.address] as const, forceRefresh);
-
-  function forceRefresh() {
-    refresh(TIME_RANGE());
-  }
+  const refreshInputs = () => [TIME_RANGE(), params.address] as const;
+  createEffect(refreshInputs, refresh);
 
   // NOTE: We can't use ${params.address} here as this structure is static and not subject
   //   to reactive updates.  Thre refresh function will substitute {{address}} with the current
@@ -468,13 +464,13 @@ export function Address() {
     },
   ];
 
-  function refresh(timeRange: string) {
+  function refresh([timeRange, address] = refreshInputs()): void {
     const signal = sse.nextGeneration();
     setLoading(LOADERS.length);
 
     for (const loader of LOADERS) {
       let request = { time_range: timeRange, ...loader.request };
-      request.q = request.q?.replace("{{address}}", params.address);
+      request.q = request.q?.replace("{{address}}", address);
 
       loader.setter((s) => {
         s.loading = true;
@@ -504,7 +500,7 @@ export function Address() {
       <div class="container-fluid">
         <div class="row mt-2">
           <div class="col">
-            <RefreshButton loading={loading()} refresh={forceRefresh} />
+            <RefreshButton loading={loading()} refresh={refresh} />
             <h2 class="d-inline align-middle ms-2">
               Report for {params.address}
             </h2>

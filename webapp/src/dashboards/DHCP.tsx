@@ -20,12 +20,12 @@ export function DHCP() {
   }>();
   const [loading, setLoading] = createSignal(0);
 
-  // refresh must return nothing: Solid 2 treats an effect's return as cleanup.
-  createEffect(() => [TIME_RANGE(), searchParams.sensor] as const, refresh);
+  const refreshInputs = () => [TIME_RANGE(), searchParams.sensor] as const;
+  createEffect(refreshInputs, refresh);
 
-  function refresh() {
+  function refresh([timeRange, sensor] = refreshInputs()): void {
     loadingTracker(setLoading, async () => {
-      const query = { time_range: TIME_RANGE(), sensor: searchParams.sensor };
+      const query = { time_range: timeRange, sensor };
 
       const response = await api.dhcpRequest(query);
       let requestHostnames: { [key: number]: string } = {};
@@ -56,18 +56,15 @@ export function DHCP() {
       setAcks(response_1.events);
     });
 
-    let sensor = "";
-    if (searchParams.sensor) {
-      sensor = ` host:${searchParams.sensor}`;
-    }
+    const hostFilter = sensor ? ` host:${sensor}` : "";
 
     loadingTracker(setLoading, async () => {
       const response = await api.fetchAgg({
         field: "src_ip",
         size: 100,
-        time_range: TIME_RANGE(),
+        time_range: timeRange,
         order: "desc",
-        q: `event_type:dhcp dhcp.dhcp_type:ack${sensor}`,
+        q: `event_type:dhcp dhcp.dhcp_type:ack${hostFilter}`,
       });
       let servers = response.rows.map((e) => e.key);
       setDhcpServers(servers);

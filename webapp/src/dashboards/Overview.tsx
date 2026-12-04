@@ -123,28 +123,27 @@ export function Overview() {
 
   onCleanup(sse.cancelAllSse);
 
-  // refresh must return nothing: Solid 2 treats an effect's return as cleanup.
-  createEffect(
-    () =>
-      [
-        TIME_RANGE(),
-        searchParams.sensor,
-        searchParams.q,
-        excludeArchived(),
-      ] as const,
-    refresh,
-  );
+  const refreshInputs = () =>
+    [
+      TIME_RANGE(),
+      searchParams.sensor,
+      searchParams.q,
+      excludeArchived(),
+    ] as const;
+  createEffect(refreshInputs, refresh);
 
-  function refresh() {
+  function refresh(
+    [timeRange, sensor, query, archived] = refreshInputs(),
+  ): void {
     const signal = sse.nextGeneration();
 
     // The user's query comes first, then the sensor and archived
     // filters. Each panel appends its own event type restriction.
-    const parts = [searchParams.q];
-    if (searchParams.sensor) {
-      parts.push(`host:${searchParams.sensor}`);
+    const parts = [query];
+    if (sensor) {
+      parts.push(`host:${sensor}`);
     }
-    if (excludeArchived()) {
+    if (archived) {
       parts.push("-is:archived");
     }
     const q = parts.filter((p) => p && p.trim() !== "").join(" ");
@@ -157,7 +156,7 @@ export function Overview() {
     loadingTracker(setLoading, async () => {
       const request = {
         order: "desc" as const,
-        time_range: TIME_RANGE(),
+        time_range: timeRange,
         q: q.trim() === "" ? undefined : q,
       };
       const [types, sensors] = await Promise.all([
@@ -178,7 +177,7 @@ export function Overview() {
         field: "alert.signature",
         size: 10,
         order: "desc",
-        time_range: TIME_RANGE(),
+        time_range: timeRange,
         q: q + " event_type:alert",
       };
 
@@ -207,7 +206,7 @@ export function Overview() {
         field: "dns.rrname",
         size: 10,
         order: "desc",
-        time_range: TIME_RANGE(),
+        time_range: timeRange,
         q: q + " event_type:dns dns.type:query",
       };
 
@@ -235,7 +234,7 @@ export function Overview() {
       let request: AggRequest = {
         field: "proto",
         size: 10,
-        time_range: TIME_RANGE(),
+        time_range: timeRange,
 
         // Limit to flow types to get an accurate count, otherwise
         // we'll get duplicate counts from different event types.
@@ -288,7 +287,7 @@ export function Overview() {
       let request: AggRequest = {
         field: "tls.sni",
         size: 10,
-        time_range: TIME_RANGE(),
+        time_range: timeRange,
         q: q + " event_type:tls",
       };
 
@@ -317,7 +316,7 @@ export function Overview() {
       let request: AggRequest = {
         field: "quic.sni",
         size: 10,
-        time_range: TIME_RANGE(),
+        time_range: timeRange,
         q: q + " event_type:quic",
       };
       setTopQuicSni((s) => {
@@ -345,7 +344,7 @@ export function Overview() {
       let request: AggRequest = {
         field: "src_ip",
         size: 10,
-        time_range: TIME_RANGE(),
+        time_range: timeRange,
         q: q + " event_type:flow",
       };
       setTopSourceIp((s) => {
@@ -373,7 +372,7 @@ export function Overview() {
       let request: AggRequest = {
         field: "dest_ip",
         size: 10,
-        time_range: TIME_RANGE(),
+        time_range: timeRange,
         q: q + " event_type:flow",
       };
       setTopDestIp((s) => {
@@ -401,7 +400,7 @@ export function Overview() {
       let request: AggRequest = {
         field: "src_port",
         size: 10,
-        time_range: TIME_RANGE(),
+        time_range: timeRange,
         q: q + " event_type:flow",
       };
       setTopSourcePort((s) => {
@@ -429,7 +428,7 @@ export function Overview() {
       let request: AggRequest = {
         field: "dest_port",
         size: 10,
-        time_range: TIME_RANGE(),
+        time_range: timeRange,
         q: q + " event_type:flow",
       };
       setTopDestPort((s) => {
@@ -452,21 +451,21 @@ export function Overview() {
       });
     });
 
-    fetchEventsHistogram(q);
+    fetchEventsHistogram(q, timeRange);
   }
 
-  async function fetchEventsHistogram(q: string) {
+  async function fetchEventsHistogram(q: string, timeRange: string) {
     initChart();
 
     let eventTypes = await API.getEventTypes({
-      time_range: TIME_RANGE(),
+      time_range: timeRange,
     });
 
     let labels: number[] = [];
 
     for (const row of eventTypes) {
       let request = {
-        time_range: TIME_RANGE(),
+        time_range: timeRange,
         event_type: row,
         query_string: q,
       };
@@ -891,7 +890,7 @@ function PieChart(props: { data: any[]; ref?: any }) {
   let chart: any = null;
 
   createEffect(
-    () => props.data,
+    () => props.data.map(({ key, count }) => ({ key, count })),
     (rows) => {
       const element = getChartCanvasElement(chartId);
 
