@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: (C) 2023 Jason Ish <jason@codemonkey.net>
 // SPDX-License-Identifier: MIT
 
-import { For, JSXElement, Show, onSettled } from "solid-js";
+import { For, Show, onSettled } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { SearchLink } from "../common/SearchLink";
 import { BiInfoCircle } from "../icons";
 import { Tooltip } from "bootstrap";
@@ -10,8 +11,8 @@ import "../ui/bootstrap";
 // Creates a table where the first column is a count, and the second
 // column is value.
 export function CountValueDataTable(props: {
-  title: string | JSXElement | (() => string | JSXElement);
-  suffix?: string | JSXElement | (() => string | JSXElement);
+  title: string | JSX.Element | (() => string | JSX.Element);
+  suffix?: string | JSX.Element | (() => string | JSX.Element);
   label: string;
   searchField?: string;
   loading?: boolean;

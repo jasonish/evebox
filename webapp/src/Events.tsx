@@ -178,7 +178,6 @@ export function Events() {
       const value = searchParams.f;
       return Array.isArray(value) ? value : value ? [value] : [];
     },
-    [],
     { equals: sameFilters },
   );
 

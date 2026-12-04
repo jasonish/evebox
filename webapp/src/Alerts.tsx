@@ -4,7 +4,6 @@
 import { useLocation, useNavigate, useSearchParams } from "@solidjs/router";
 import { _SET_TIME_RANGE, SET_TIME_RANGE, TIME_RANGE, Top } from "./Top";
 import {
-  batch,
   createEffect,
   createMemo,
   createSignal,
@@ -296,10 +295,8 @@ export function Alerts() {
   }
 
   function setOffset(offset: number) {
-    batch(() => {
-      setSearchParams({ offset: offset === 0 ? undefined : offset });
-      setCursor(0);
-    });
+    setSearchParams({ offset: offset === 0 ? undefined : offset });
+    setCursor(0);
   }
 
   // Fall back a page if a list update empties the current page.
@@ -513,7 +510,7 @@ export function Alerts() {
     if (view === View.Inbox) {
       removeEventsFromView(events);
     } else {
-      batch(() => markEventsArchived(events));
+      markEventsArchived(events);
     }
   }
 
@@ -543,10 +540,8 @@ export function Alerts() {
       }
     }
     if (removed) {
-      batch(() => {
-        setCursor(nextCursor);
-        updateEventList(remaining);
-      });
+      setCursor(nextCursor);
+      updateEventList(remaining);
     }
   }
 
@@ -562,7 +557,7 @@ export function Alerts() {
         : API.unescalateAggregateAlert(event),
     );
     // Optimistically update the state of every affected row together.
-    batch(() => setEventEscalations(updates));
+    setEventEscalations(updates);
     return requests;
   }
 
@@ -607,12 +602,9 @@ export function Alerts() {
     const path = location.pathname;
     const id = event._id;
     const offset = getOffset();
-    // Run in batch so no effects are triggered as we navigate away at the end.
-    batch(() => {
-      console.log(`Navigating to event ${id}`);
-      setActiveEvent(event, path, offset, index);
-      navigate(`${path}/${id}`, { state: { referer: path } });
-    });
+    console.log(`Navigating to event ${id}`);
+    setActiveEvent(event, path, offset, index);
+    navigate(`${path}/${id}`, { state: { referer: path } });
   }
 
   function openEventAtCursor() {

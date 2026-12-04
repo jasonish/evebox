@@ -91,7 +91,7 @@ export function toggleEventSelected(event: AlertRow) {
 
 export function markEventsArchived(events: EventWrapper[]) {
   const active = eventStore.active;
-  const additions = [];
+  const additions: { index: number; isActive: boolean }[] = [];
   for (const event of new Set(events)) {
     const tags = event._source.tags;
     if (!tags?.includes(Tag.Archived)) {
