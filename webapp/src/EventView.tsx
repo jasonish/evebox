@@ -301,8 +301,6 @@ export function EventView() {
       // the Cancel control are not misattributed to the new event.
       cancelPcapDownload();
       console.log(`-- Requested event ID: ${id}`);
-      console.log(`-- Active event ID: ${eventStore.active?._id}`);
-      console.log(`-- Events in store: ${eventStore.events.length}`);
       refreshEvent(id);
     },
   );
@@ -767,20 +765,27 @@ export function EventView() {
   }
 
   function OccurrenceLink(props: { children: any }) {
-    if (event()?._source.alert) {
-      const alert = event()!._source.alert!;
-      let parts = [
+    const href = createMemo(() => {
+      const current = event();
+      const alert = current?._source.alert;
+      if (!alert) {
+        return;
+      }
+      const parts = [
         `alert.signature_id:${alert.signature_id}`,
-        `src_ip:${event()?._source.src_ip}`,
-        `dest_ip:${event()?._source.dest_ip}`,
-        `@from:"${event()?._metadata?.min_timestamp}"`,
-        `@to:"${event()?._metadata?.max_timestamp}"`,
+        `src_ip:${current?._source.src_ip}`,
+        `dest_ip:${current?._source.dest_ip}`,
+        `@from:"${current?._metadata?.min_timestamp}"`,
+        `@to:"${current?._metadata?.max_timestamp}"`,
       ];
-      const url = "/events?q=" + parts.map(encodeURIComponent).join("+");
-      return <Link href={url}>{props.children}</Link>;
-    } else {
-      return <></>;
-    }
+      return "/events?q=" + parts.map(encodeURIComponent).join("+");
+    });
+
+    return (
+      <Show when={href()}>
+        {(url) => <Link href={url()}>{props.children}</Link>}
+      </Show>
+    );
   }
 
   interface DisplayObject {
@@ -2069,17 +2074,16 @@ function mqttDetails(mqtt: { [key: string]: any }): any[][] {
 // data under a key named after the record type (`ptr`, `srv`, `a`,
 // `txt`, ...) rather than a generic `rdata` field.
 function MdnsRecord(props: { rr: { [key: string]: any } }) {
-  const rr = props.rr;
   const skip = new Set(["rrname", "rrtype", "ttl", "flags"]);
-  const key = Object.keys(rr).find((k) => !skip.has(k));
-  const rrtype = key?.toUpperCase();
-  const data = key ? rr[key] : undefined;
+  const key = createMemo(() => Object.keys(props.rr).find((k) => !skip.has(k)));
 
-  const rdata = () => {
+  const rdata = createMemo(() => {
+    const type = key();
+    const data = type ? props.rr[type] : undefined;
     if (data === undefined || data === null) {
       return null;
     }
-    if (key === "srv" && typeof data === "object") {
+    if (type === "srv" && typeof data === "object") {
       return (
         <>
           <SearchLink value={data.name}>{data.name}</SearchLink>:{data.port}{" "}
@@ -2093,15 +2097,16 @@ function MdnsRecord(props: { rr: { [key: string]: any } }) {
     if (typeof data === "object") {
       return <>{JSON.stringify(data)}</>;
     }
-    if (key === "nsec") {
+    if (type === "nsec") {
       return <>{data}</>;
     }
     return <SearchLink value={data}>{data}</SearchLink>;
-  };
+  });
 
   return (
     <>
-      {rrtype} <SearchLink value={rr.rrname}>{rr.rrname}</SearchLink>
+      {key()?.toUpperCase()}{" "}
+      <SearchLink value={props.rr.rrname}>{props.rr.rrname}</SearchLink>
       <Show when={rdata()}>
         {" \u2192 "}
         {rdata()}
@@ -2329,7 +2334,7 @@ function CommentEntry(props: {
                 <button
                   type="submit"
                   class="btn btn-secondary me-2"
-                  onClick={props.close}
+                  onClick={() => props.close()}
                 >
                   Close
                 </button>
