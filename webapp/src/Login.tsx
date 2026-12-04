@@ -8,8 +8,8 @@ import {
   on,
   Show,
   Suspense,
+  createStore,
 } from "solid-js";
-import { createStore } from "solid-js/store";
 import { useNavigate, useSearchParams } from "@solidjs/router";
 import { LoginOptions } from "./api";
 import * as API from "./api";

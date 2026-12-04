@@ -10,7 +10,6 @@ import {
   createSignal,
   createUniqueId,
   For,
-  JSX,
   Match,
   on,
   onCleanup,
@@ -19,6 +18,7 @@ import {
   Show,
   Switch,
 } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { API, archiveEvent, getEventById, postComment } from "./api";
 import { archiveAggregateAlert } from "./api";
 import { Tab, Tabs } from "./ui/Tabs";

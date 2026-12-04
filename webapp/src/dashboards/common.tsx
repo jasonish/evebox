@@ -4,8 +4,7 @@
 // Shared pieces of the protocol dashboards: table models, aggregation
 // loaders, the events-over-time chart and the filter bar.
 
-import { Setter } from "solid-js";
-import type { SetStoreFunction } from "solid-js/store";
+import { Setter, type StoreSetter } from "solid-js";
 import { Chart, ChartConfiguration } from "chart.js";
 import dayjs from "dayjs";
 import { API, AggResponse } from "../api";
@@ -91,7 +90,7 @@ export interface AggLoader {
   field: string;
   q: string;
   order: "desc" | "asc";
-  setter: SetStoreFunction<Model>;
+  setter: StoreSetter<Model>;
 }
 
 export function runAggLoaders(

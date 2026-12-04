@@ -13,10 +13,10 @@ import {
   createResource,
   createSignal,
   For,
-  JSX,
   on,
   Show,
 } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { FlowEventsResponse, getFlowEvents } from "./api";
 import { RawSearchLink } from "./common/SearchLink";
 import { FormattedTimestamp } from "./components";

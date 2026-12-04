@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: (C) 2023 Jason Ish <jason@codemonkey.net>
 // SPDX-License-Identifier: MIT
 
-import { createStore } from "solid-js/store";
+import { createStore } from "solid-js";
 import { Tag } from "./event";
 import { EventWrapper } from "./types";
 

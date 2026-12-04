@@ -3,10 +3,18 @@
 
 import { TIME_RANGE, Top } from "../Top";
 import { useParams } from "@solidjs/router";
-import { createEffect, createSignal, For, on, onCleanup } from "solid-js";
+import {
+  createEffect,
+  createSignal,
+  For,
+  on,
+  onCleanup,
+  createStore,
+  type StoreSetter,
+} from "solid-js";
 import { API, AggRequest, AggResponseRow } from "../api";
 import { CountValueDataTable } from "../components/CountValueDataTable";
-import { SetStoreFunction, createStore } from "solid-js/store";
+
 import { RefreshButton } from "../common/RefreshButton";
 import dayjs from "dayjs";
 
@@ -115,7 +123,7 @@ export function Address() {
   //   address when it changes.
   const LOADERS: {
     request: AggRequest;
-    setter: SetStoreFunction<AggResults>;
+    setter: StoreSetter<AggResults>;
     getter: AggResults;
     title: string;
     label: string;

@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: (C) 2026 Jason Ish <jason@codemonkey.net>
 // SPDX-License-Identifier: MIT
 
-import { createEffect, createSignal, JSX, on, onCleanup, Show } from "solid-js";
+import { createEffect, createSignal, on, onCleanup, Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 // The length of Bootstrap's .fade transition.
 const FADE_MS = 150;

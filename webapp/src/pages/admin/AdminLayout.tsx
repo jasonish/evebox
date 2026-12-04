@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: (C) 2026 Jason Ish <jason@codemonkey.net>
 // SPDX-License-Identifier: MIT
 
-import { JSX, Show } from "solid-js";
+import { Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { Top } from "../../Top";
 import { distributionName, serverConfig } from "../../config";
 import { NavLink } from "../../ui/Link";

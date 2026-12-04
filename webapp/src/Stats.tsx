@@ -6,12 +6,12 @@ import {
   createMemo,
   createSignal,
   For,
-  JSX,
   on,
   onCleanup,
   onMount,
   Show,
 } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { Top, TIME_RANGE, SET_TIME_RANGE } from "./Top";
 import { timeRangeAsSeconds } from "./settings";
 import { statsAggBySensor } from "./api";

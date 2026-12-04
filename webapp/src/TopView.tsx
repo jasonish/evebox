@@ -17,12 +17,12 @@ import {
   createEffect,
   createSignal,
   For,
-  JSX,
   on,
   onCleanup,
   onMount,
   Show,
 } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { useSearchParams } from "@solidjs/router";
 import { Link } from "./ui/Link";
 import { SensorSelect } from "./common/SensorSelect";

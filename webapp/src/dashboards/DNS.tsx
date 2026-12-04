@@ -2,7 +2,14 @@
 // SPDX-License-Identifier: MIT
 
 import { TIME_RANGE, Top } from "../Top";
-import { createEffect, createSignal, on, onCleanup } from "solid-js";
+import {
+  createEffect,
+  createSignal,
+  on,
+  onCleanup,
+  createStore,
+  type StoreSetter,
+} from "solid-js";
 import { API, fetchAgg } from "../api";
 import { RefreshButton } from "../common/RefreshButton";
 import { Chart, ChartConfiguration } from "chart.js";
@@ -12,8 +19,7 @@ import { loadingTracker } from "../util";
 import { CountValueDataTable } from "../components/CountValueDataTable";
 import { StatCard } from "../components/StatCard";
 import { Colors } from "../common/colors";
-import { createStore } from "solid-js/store";
-import type { SetStoreFunction } from "solid-js/store";
+
 import dayjs from "dayjs";
 
 interface CountValueRow {
@@ -174,7 +180,7 @@ export function DnsDashboard() {
       field: string;
       q: string;
       order: "desc" | "asc";
-      setter: SetStoreFunction<Model>;
+      setter: StoreSetter<Model>;
     }[] = [
       // Most requested DNS names.
       {

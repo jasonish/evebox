@@ -1,8 +1,14 @@
 // SPDX-FileCopyrightText: (C) 2026 Jason Ish <jason@codemonkey.net>
 // SPDX-License-Identifier: MIT
 
-import { For, Show, createMemo, createSignal, onCleanup } from "solid-js";
-import { createStore } from "solid-js/store";
+import {
+  For,
+  Show,
+  createMemo,
+  createSignal,
+  onCleanup,
+  createStore,
+} from "solid-js";
 import { API } from "../../api";
 import { parse_timestamp } from "../../datetime";
 import { BiCaretDownFill, BiCaretUpFill, BiDashCircle } from "../../icons";

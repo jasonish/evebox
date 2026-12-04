@@ -2,14 +2,20 @@
 // SPDX-License-Identifier: MIT
 
 import { TIME_RANGE, Top } from "../Top";
-import { createEffect, createSignal, on, onCleanup } from "solid-js";
+import {
+  createEffect,
+  createSignal,
+  on,
+  onCleanup,
+  createStore,
+} from "solid-js";
 import { API, fetchAgg } from "../api";
 import { Chart } from "chart.js";
 import { useSearchParams } from "@solidjs/router";
 import { loadingTracker } from "../util";
 import { CountValueDataTable } from "../components/CountValueDataTable";
 import { StatCard } from "../components/StatCard";
-import { createStore } from "solid-js/store";
+
 import {
   AggLoader,
   DISTINCT_LIMIT,

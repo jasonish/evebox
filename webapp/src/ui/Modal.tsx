@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: (C) 2026 Jason Ish <jason@codemonkey.net>
 // SPDX-License-Identifier: MIT
 
-import { createEffect, createSignal, JSX, on, onCleanup, Show } from "solid-js";
-import { Portal } from "solid-js/web";
+import { createEffect, createSignal, on, onCleanup, Show } from "solid-js";
+import { type JSX, Portal } from "@solidjs/web";
 import { Modal as BootstrapModal } from "bootstrap";
 
 export interface ModalProps {

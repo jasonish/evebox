@@ -8,6 +8,7 @@ import {
   on,
   onCleanup,
   Show,
+  createStore,
 } from "solid-js";
 import { API, AggRequest, AggResponseRow, fetchAgg } from "../api";
 import { TIME_RANGE, Top } from "../Top";
@@ -17,7 +18,7 @@ import { useSearchParams } from "@solidjs/router";
 import { SensorSelect } from "../common/SensorSelect";
 import { Colors } from "../common/colors";
 import { getChartCanvasElement, loadingTracker } from "../util";
-import { createStore } from "solid-js/store";
+
 import { CountValueDataTable } from "../components/CountValueDataTable";
 import { StatCard } from "../components/StatCard";
 import dayjs from "dayjs";
