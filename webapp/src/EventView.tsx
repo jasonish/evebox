@@ -823,6 +823,24 @@ export function EventView() {
     return objects;
   });
 
+  function objectCardValue(
+    objectKey: string,
+    row: DisplayObject["rows"][number],
+  ) {
+    if (typeof row.val === "boolean") {
+      return String(row.val);
+    }
+    if (objectKey === "alert" && row.key === "rule") {
+      const signature = event()?._source.alert?.signature;
+      return (
+        <SearchLink field={"alert.signature"} value={signature}>
+          {row.val}
+        </SearchLink>
+      );
+    }
+    return <SearchLink value={row.val}>{row.val}</SearchLink>;
+  }
+
   const objectColumns = createMemo(() => {
     let card1_len = 0;
     let card2_len = 0;
@@ -1323,22 +1341,25 @@ export function EventView() {
                     <Tab eventKey="All" title="All">
                       {/* Object Cards */}
                       <div class="row">
-                        <For each={objectColumns()}>
+                        <For each={objectColumns()} keyed={false}>
                           {(col) => (
                             <>
                               <div class="col col-sm-12 col-md-6">
-                                <For each={col}>
+                                <For
+                                  each={col()}
+                                  keyed={(object) => object.key}
+                                >
                                   {(o) => (
                                     <>
                                       <div class="card m-2">
                                         <div class="card-header d-flex justify-content-between align-items-center">
-                                          {o.title}
+                                          {o().title}
                                           {/* A fileinfo event's download
                                               sits on its details card. */}
                                           <Show
                                             when={
-                                              o.key === "files" ||
-                                              (o.key === "fileinfo" &&
+                                              o().key === "files" ||
+                                              (o().key === "fileinfo" &&
                                                 !eventDetails())
                                             }
                                           >
@@ -1348,53 +1369,20 @@ export function EventView() {
                                         <div class="card-body p-0">
                                           <table class="mb-0 table table-sm table-striped table-bordered app-detail-table">
                                             <tbody>
-                                              <For each={o.rows}>
-                                                {(e) => (
-                                                  <>
-                                                    <tr>
-                                                      <td>{e.key}</td>
-                                                      <td class="app-break-anywhere">
-                                                        <Switch
-                                                          fallback={
-                                                            <SearchLink
-                                                              value={e.val}
-                                                            >
-                                                              {e.val}
-                                                            </SearchLink>
-                                                          }
-                                                        >
-                                                          <Match
-                                                            when={
-                                                              e.val === true ||
-                                                              e.val === false
-                                                            }
-                                                          >
-                                                            {`${e.val}`}
-                                                          </Match>
-                                                          <Match
-                                                            when={
-                                                              o.key ==
-                                                                "alert" &&
-                                                              e.key == "rule"
-                                                            }
-                                                          >
-                                                            <SearchLink
-                                                              field={
-                                                                "alert.signature"
-                                                              }
-                                                              value={
-                                                                event()?._source
-                                                                  .alert
-                                                                  ?.signature
-                                                              }
-                                                            >
-                                                              {e.val}
-                                                            </SearchLink>
-                                                          </Match>
-                                                        </Switch>
-                                                      </td>
-                                                    </tr>
-                                                  </>
+                                              <For
+                                                each={o().rows}
+                                                keyed={false}
+                                              >
+                                                {(row) => (
+                                                  <tr>
+                                                    <td>{row().key}</td>
+                                                    <td class="app-break-anywhere">
+                                                      {objectCardValue(
+                                                        o().key,
+                                                        row(),
+                                                      )}
+                                                    </td>
+                                                  </tr>
                                                 )}
                                               </For>
                                             </tbody>
