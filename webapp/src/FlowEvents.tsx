@@ -39,8 +39,9 @@ export function FlowEvents(props: { event: EventWrapper }) {
   const location = useLocation();
 
   // Only events with a flow ID have flow events to look up.
-  const eventId = () =>
-    props.event._source.flow_id != null ? String(props.event._id) : undefined;
+  const eventId = createMemo(() =>
+    props.event._source.flow_id != null ? String(props.event._id) : undefined,
+  );
 
   let requestedId: string | undefined;
   const flow = createFetch(async () => {
