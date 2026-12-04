@@ -728,22 +728,22 @@ function EventTypeSummary(props: {
           All Events
         </span>
       </button>
-      <For each={rows()}>
+      <For each={rows()} keyed={(row) => String(row.key)}>
         {(row) => (
           <button
             type="button"
             class={[
               "btn app-event-summary-card d-flex flex-column align-items-center justify-content-center px-3 py-2",
-              { active: props.selected === row.key },
+              { active: props.selected === row().key },
             ]}
-            aria-pressed={props.selected === row.key ? "true" : "false"}
-            onClick={() => props.select(String(row.key))}
+            aria-pressed={props.selected === row().key ? "true" : "false"}
+            onClick={() => props.select(String(row().key))}
           >
             <span class="fs-5 fw-semibold lh-sm">
-              {row.count.toLocaleString()}
+              {row().count.toLocaleString()}
             </span>
             <span class="app-event-summary-label mt-1 text-body-secondary fw-medium lh-sm text-uppercase">
-              {label(String(row.key))}
+              {label(String(row().key))}
             </span>
           </button>
         )}
