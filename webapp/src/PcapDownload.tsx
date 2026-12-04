@@ -557,12 +557,14 @@ export function PcapDownload() {
   const [filter, setFilter] = createSignal("");
   const [start, setStart] = createSignal(to_datetime_local_input());
   const [duration, setDuration] = createSignal("1m");
-  const [maxSize, setMaxSize] = createSignal(defaultMaxSize());
+  const [maxSizeOverride, setMaxSize] = createSignal<string>();
+  // Follow the server default until the user edits the field, including
+  // clearing it to fall back to the server's cap at download time.
+  const maxSize = () => maxSizeOverride() ?? defaultMaxSize();
   // Preselected from the browser's preference; changing it here is for
   // this download only and does not change the preference.
-  const [format, setFormat] = createSignal<API.PcapFormat>(
-    pcapFormatPreference(),
-  );
+  const [format, setFormat] =
+    createSignal<API.PcapFormat>(pcapFormatPreference);
   const [sources, setSources] = createSignal<API.PcapSource[]>([]);
   const [sourcesLoaded, setSourcesLoaded] = createSignal(false);
   const [sourcesFailed, setSourcesFailed] = createSignal(false);
