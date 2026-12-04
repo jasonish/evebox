@@ -2,6 +2,7 @@
   "name": "vite-template-solid",
   "version": "0.0.0",
   "description": "",
+  "type": "module",
   "scripts": {
     "start": "vite",
     "dev": "vite",
@@ -12,16 +13,18 @@
   },
   "license": "MIT",
   "devDependencies": {
+    "@solidjs/diagnostics": "^2.0.4",
+    "@solidjs/vite-plugin": "^3.0.1",
     "eslint-plugin-solid": "~0.20.0",
     "oxlint": "~1.92.0",
     "prettier": "^3.8.3",
     "sass": "^1.99.0",
     "typescript": "^6.0.3",
-    "vite": "^8.1.6",
-    "vite-plugin-solid": "^2.11.12"
+    "vite": "^8.1.6"
   },
   "dependencies": {
-    "@solidjs/router": "^0.16.1",
+    "@solidjs/router": "^2.0.1",
+    "@solidjs/web": "^2.0.4",
     "@types/bootstrap": "^5.2.10",
     "axios": "^1.16.0",
     "bootstrap": "^5.3.8",
@@ -30,7 +33,7 @@
     "dayjs": "^1.11.20",
     "pretty-print-json": "^3.0.7",
     "queue": "^7.0.0",
-    "solid-js": "^1.9.12",
+    "solid-js": "^2.0.4",
     "tinykeys": "^3.0.0"
   }
 }
