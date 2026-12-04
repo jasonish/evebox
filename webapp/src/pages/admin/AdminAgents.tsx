@@ -422,7 +422,9 @@ export function AdminAgents() {
     const rows = (agents.data()?.rows ?? []).filter(
       (row) => row.kind === "agent",
     );
-    rows.sort((a, b) => compareRows(a, b, sortColumn(), sortAsc()));
+    const column = sortColumn();
+    const ascending = sortAsc();
+    rows.sort((a, b) => compareRows(a, b, column, ascending));
     return rows;
   });
 
