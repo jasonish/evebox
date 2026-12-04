@@ -164,6 +164,7 @@ export function Stats(): JSX.Element {
     };
   });
 
+  let lastBoundedRange: string | undefined;
   createEffect(
     () =>
       [
@@ -173,12 +174,15 @@ export function Stats(): JSX.Element {
         searchParams.sensor,
         timeWindow(),
       ] as const,
-    ([range, min, max, sensor, requestedWindow], prev) => {
-      // Stats cannot query All; wait for entry normalization.
+    ([range, min, max, sensor, requestedWindow]) => {
+      // Stats cannot query All; wait for a bounded range on entry.
       if (range === "") return;
-      // Normalizing All to Last Week preserves the pinned URL. A user
-      // range change leaves that window and waits for the URL update.
-      if (prev && (prev[0] || "7d") !== range && (min || max)) {
+      // The first bounded range initializes the view, including when it is
+      // restored on leaving Escalated. A later range change clears the pins.
+      const rangeChanged =
+        lastBoundedRange !== undefined && lastBoundedRange !== range;
+      lastBoundedRange = range;
+      if (rangeChanged && (min || max)) {
         setSearchParams({
           min_timestamp: undefined,
           max_timestamp: undefined,
