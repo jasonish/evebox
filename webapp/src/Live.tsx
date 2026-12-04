@@ -298,22 +298,22 @@ export function Live() {
     }
   }
 
-  function connect() {
+  function feedUrl() {
+    const params = new URLSearchParams();
+    for (const key of ["event_type", "sensor", "q"] as const) {
+      const value = searchParams[key];
+      if (value) {
+        params.set(key, value);
+      }
+    }
+    const query = params.toString();
+    return "api/firehose/sse" + (query ? `?${query}` : "");
+  }
+
+  function connect(url: string) {
     disconnect();
     setConnection("connecting");
     lostConnection = false;
-    const params = new URLSearchParams();
-    if (searchParams.event_type) {
-      params.set("event_type", searchParams.event_type);
-    }
-    if (searchParams.sensor) {
-      params.set("sensor", searchParams.sensor);
-    }
-    if (searchParams.q) {
-      params.set("q", searchParams.q);
-    }
-    const query = params.toString();
-    const url = "api/firehose/sse" + (query ? `?${query}` : "");
     console.log(`Live: connecting to ${url}`);
     const es = new EventSource(url);
     eventSource = es;
@@ -433,7 +433,7 @@ export function Live() {
         if (received() > 0) {
           queue(gapRow(0, [REASON_HIDDEN]));
         }
-        connect();
+        connect(feedUrl());
       },
     );
     const flushTimer = window.setInterval(
@@ -467,13 +467,10 @@ export function Live() {
 
   // Reconnect when any server side filter changes. Clear the view as the
   // old events may no longer match.
-  createEffect(
-    () => [searchParams.event_type, searchParams.sensor, searchParams.q],
-    () => {
-      clear();
-      connect();
-    },
-  );
+  createEffect(feedUrl, (url) => {
+    clear();
+    connect(url);
+  });
 
   // Apply a reduced row limit immediately, without waiting for new events.
   createEffect(maxRows, (max) => {
@@ -716,52 +713,60 @@ export function Live() {
 }
 
 function LiveEventRowView(props: { row: LiveEventRow }) {
-  const event = props.row.event;
-  const source = event._source;
-  const severity = source.alert?.severity;
+  const source = () => props.row.event._source;
+  const severity = () => source().alert?.severity;
   // Only alerts get a colored background; other events stay neutral so
   // alerts stand out, and no safety judgement is implied.
-  const isAlert = source.event_type === "alert";
-  const addresses = source.src_ip ? source : source.arp;
+  const isAlert = () => source().event_type === "alert";
+  const addresses = createMemo(() => {
+    const event = source();
+    return event.src_ip ? event : event.arp;
+  });
 
   return (
     <tr
       class={[
         "app-live-row",
         {
-          "table-info": isAlert && severity! > 2,
-          "table-warning": isAlert && severity === 2,
-          "table-danger": isAlert && severity === 1,
+          "table-info": isAlert() && severity()! > 2,
+          "table-warning": isAlert() && severity() === 2,
+          "table-danger": isAlert() && severity() === 1,
         },
       ]}
     >
       <td class="app-col-timestamp">
-        <TimestampCell timestamp={source.timestamp} />
+        <TimestampCell timestamp={source().timestamp} />
       </td>
       <td class="app-col-event-type">
-        {source.event_type?.toUpperCase() || "???"}
+        {source().event_type?.toUpperCase() || "???"}
       </td>
-      <td class="app-col-event-type">{source.host}</td>
+      <td class="app-col-event-type">{source().host}</td>
       <td class="app-col-address" style={"width: 0%;"}>
-        <Show when={addresses?.src_ip}>
-          S: {formatAddressWithPort(addresses.src_ip, addresses.src_port)}
-          <br />
+        <Show when={addresses()?.src_ip}>
+          {(address) => (
+            <>
+              S: {formatAddressWithPort(address(), addresses()?.src_port)}
+              <br />
+            </>
+          )}
         </Show>
-        <Show when={addresses?.dest_ip}>
-          D: {formatAddressWithPort(addresses.dest_ip, addresses.dest_port)}
+        <Show when={addresses()?.dest_ip}>
+          {(address) => (
+            <>D: {formatAddressWithPort(address(), addresses()?.dest_port)}</>
+          )}
         </Show>
       </td>
       <td class="app-break-anywhere col-auto">
         <Switch
           fallback={
             <>
-              {formatEventDescription(event)}
-              <AppProtoBadge event={event} class={"ms-2"} />
+              {formatEventDescription(props.row.event)}
+              <AppProtoBadge event={props.row.event} class={"ms-2"} />
             </>
           }
         >
-          <Match when={isAlert}>
-            <AlertDescription event={event} />
+          <Match when={isAlert()}>
+            <AlertDescription event={props.row.event} />
           </Match>
         </Switch>
       </td>
