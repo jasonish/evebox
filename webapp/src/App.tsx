@@ -28,8 +28,12 @@ export function AppRouter() {
 
 function RedirectToIndex() {
   const navigate = useNavigate();
-  const href = serverConfig()?.mode === "oneshot" ? "/events" : "/inbox";
-  navigate(href, { replace: true });
+  createEffect(
+    () => (serverConfig()?.mode === "oneshot" ? "/events" : "/inbox"),
+    (href) => {
+      navigate(href, { replace: true });
+    },
+  );
   return null;
 }
 

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: (C) 2023 Jason Ish <jason@codemonkey.net>
 // SPDX-License-Identifier: MIT
 
+import { createMemo, Show } from "solid-js";
 import { Link } from "../ui/Link";
 
 export function SearchLink(props: {
@@ -11,34 +12,34 @@ export function SearchLink(props: {
   // Such as "_blank" to open in a new tab.
   target?: string;
 }) {
-  if (props.value === undefined) {
-    return <></>;
-  }
+  const href = createMemo(() => {
+    const value = props.value;
+    if (value === undefined) return;
 
-  let q;
-  switch (typeof props.value) {
-    case "number":
-    case "boolean":
-      q = encodeURIComponent(
-        `${props.field ? props.field + ":" : ""}${props.value}`,
-      );
-      break;
-    default:
-      let value;
+    const field = props.field ? props.field + ":" : "";
+    let term;
+    if (typeof value === "number" || typeof value === "boolean") {
+      term = value;
+    } else {
+      let escaped;
       try {
-        value = props.value.replaceAll('"', '\\"');
-      } catch (_err) {
-        console.log(`Failed to escape ${props.value}`);
+        escaped = value.replaceAll('"', '\\"');
+      } catch {
+        console.log(`Failed to escape ${value}`);
       }
-      q = encodeURIComponent(
-        `${props.field ? props.field + ":" : ""}"${value}"`,
-      );
-      break;
-  }
+      term = `"${escaped}"`;
+    }
+    return `/events?q=${encodeURIComponent(`${field}${term}`)}`;
+  });
+
   return (
-    <Link href={`/events?q=${q}`} class={props.class} target={props.target}>
-      {props.children ?? String(props.value)}
-    </Link>
+    <Show when={href()}>
+      {(link) => (
+        <Link href={link()} class={props.class} target={props.target}>
+          {props.children ?? String(props.value)}
+        </Link>
+      )}
+    </Show>
   );
 }
 

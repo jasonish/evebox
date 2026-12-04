@@ -41,10 +41,8 @@ export function Top(props: {
   excludeTimeRanges?: string[];
 }) {
   console.log("Top");
-  console.log(`Top: disableRange=${props.disableRange}`);
   const navigate = useNavigate();
   const [_searchParams, setSearchParams] = useSearchParams();
-  const brand = props.brand || "EveBox";
 
   const timeRangeOptions = createMemo(() => {
     const excluded = props.excludeTimeRanges;
@@ -147,7 +145,7 @@ export function Top(props: {
       <nav class="navbar navbar-expand-lg bg-body-tertiary">
         <div class="container-fluid">
           <a class="navbar-brand" href={hashHref("/")}>
-            {brand}
+            {props.brand || "EveBox"}
           </a>
           <button
             type="button"

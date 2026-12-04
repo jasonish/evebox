@@ -5,14 +5,23 @@ import { createEffect, createSignal, For, Show } from "solid-js";
 import { API } from "../api";
 import { serverConfig } from "../config";
 
-export function SensorSelect(props: {
+type SensorSelectProps = {
   selected: string | undefined;
   onchange: (value: string | undefined) => void;
-}) {
-  if (serverConfig()?.mode === "oneshot") {
-    return null;
-  }
+};
 
+export function SensorSelect(props: SensorSelectProps) {
+  return (
+    <Show when={serverConfig()?.mode !== "oneshot"}>
+      <SensorSelectControl
+        selected={props.selected}
+        onchange={(value) => props.onchange(value)}
+      />
+    </Show>
+  );
+}
+
+function SensorSelectControl(props: SensorSelectProps) {
   const [sensors, setSensors] = createSignal<string[]>([]);
   const [loading, setLoading] = createSignal(true);
 
