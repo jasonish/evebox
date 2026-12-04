@@ -98,14 +98,26 @@ export function toggleEventSelected(event: AlertRow) {
   setSelected([event], eventStore.selected[event.rowKey] !== true);
 }
 
+function indexEventRows() {
+  const indexes = new Map<EventWrapper, number>();
+  eventStore.events.forEach((row, index) => {
+    // Match findIndex if a row appears more than once.
+    if (!indexes.has(row)) {
+      indexes.set(row, index);
+    }
+  });
+  return indexes;
+}
+
 export function markEventsArchived(events: EventWrapper[]) {
   const active = eventStore.active;
-  const additions: { index: number; isActive: boolean }[] = [];
+  const indexes = indexEventRows();
+  const additions: { index: number | undefined; isActive: boolean }[] = [];
   for (const event of new Set(events)) {
     const tags = event._source.tags;
     if (!tags?.includes(Tag.Archived)) {
       additions.push({
-        index: eventStore.events.findIndex((row) => row === event),
+        index: indexes.get(event),
         isActive: event === active,
       });
     }
@@ -115,7 +127,8 @@ export function markEventsArchived(events: EventWrapper[]) {
   // Append within the store instead of replacing that array.
   setEventStore((s) => {
     for (const { index, isActive } of additions) {
-      const row = index >= 0 ? s.events[index] : isActive ? s.active : null;
+      const row =
+        index !== undefined ? s.events[index] : isActive ? s.active : null;
       if (row?._source.tags) {
         row._source.tags.push(Tag.Archived);
       } else if (row) {
@@ -132,6 +145,7 @@ export function setEventEscalations(
     markEscalated?: boolean;
   }[],
 ) {
+  const indexes = indexEventRows();
   const counts = new Map<number, number>();
   const tagIndexes: number[] = [];
   let detachedActiveCount: number | undefined;
@@ -139,8 +153,8 @@ export function setEventEscalations(
     if (!event._metadata) {
       continue;
     }
-    const index = eventStore.events.findIndex((row) => row === event);
-    if (index >= 0) {
+    const index = indexes.get(event);
+    if (index !== undefined) {
       counts.set(index, count);
       if (markEscalated) {
         tagIndexes.push(index);
