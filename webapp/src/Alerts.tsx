@@ -9,6 +9,7 @@ import {
   createSignal,
   For,
   Match,
+  onFlush,
   onSettled,
   Show,
   Switch,
@@ -137,6 +138,7 @@ export function Alerts() {
 
   let toggleSelectAllRef: HTMLInputElement | undefined;
   let view: View | undefined = undefined;
+  let initializing = true;
 
   // If this is the escalated view we'll move to the "All" time range. The time
   // range upon entering the escalated view is stored here and will be returned
@@ -253,27 +255,34 @@ export function Alerts() {
       },
     });
 
-    const storedEvents = eventStore.events;
-    let remainingCount = storedEvents.length;
-    if (remainingCount > 0 && view === View.Inbox) {
-      // An event may have been archived in the detail view before Back.
-      const remaining = storedEvents.filter((event) => !eventIsArchived(event));
-      const savedCursor = eventStore.cursor;
-      if (remaining.length !== remainingCount) {
-        updateEventList(remaining);
+    let disposed = false;
+    // Read only after AlertState's reset and the escalated range change commit.
+    onFlush(() => {
+      if (disposed) return;
+      const storedEvents = eventStore.events;
+      let remainingCount = storedEvents.length;
+      if (remainingCount > 0 && view === View.Inbox) {
+        // An event may have been archived in the detail view before Back.
+        const remaining = storedEvents.filter(
+          (event) => !eventIsArchived(event),
+        );
+        const savedCursor = eventStore.cursor;
+        if (remaining.length !== remainingCount) {
+          updateEventList(remaining);
+        }
+        remainingCount = remaining.length;
+        setCursor(Math.min(savedCursor, remainingCount - 1));
       }
-      remainingCount = remaining.length;
-      setCursor(Math.min(savedCursor, remainingCount - 1));
-    }
 
-    if (remainingCount === 0) {
-      if (QUEUE_SIZE() === 0) {
+      if (remainingCount === 0 && QUEUE_SIZE() === 0) {
         refresh();
       }
-    }
+      initializing = false;
+      logger.log("End");
+    });
 
-    logger.log("End");
     return () => {
+      disposed = true;
       bindings();
       idleTimer.stop();
       untrack(() => {
@@ -345,7 +354,7 @@ export function Alerts() {
         searchParams.f,
       ] as const,
     () => {
-      refresh();
+      if (!initializing) refresh();
     },
     { defer: true },
   );
