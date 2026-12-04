@@ -15,6 +15,7 @@ import { Top } from "./Top";
 import * as API from "./api";
 import {
   createEffect,
+  createMemo,
   createSignal,
   For,
   onCleanup,
@@ -46,6 +47,8 @@ const WINDOWS = [
   { label: "30m", name: "30m", secs: 1800 },
   { label: "1h", name: "1h", secs: 3600 },
 ];
+
+type WindowSpec = (typeof WINDOWS)[number];
 
 const RANGE_TOOLTIP =
   'How far back the counts go. "-" counts everything since the page ' +
@@ -1153,9 +1156,13 @@ export function TopView() {
     window?: string;
   }>();
 
-  const windowSpec = () =>
-    WINDOWS.find((w) => w.label === searchParams.window) ??
-    WINDOWS.find((w) => w.label === DEFAULT_WINDOW)!;
+  const windowSpec = createMemo(() => {
+    const window = searchParams.window;
+    return (
+      WINDOWS.find((w) => w.label === window) ??
+      WINDOWS.find((w) => w.label === DEFAULT_WINDOW)!
+    );
+  });
 
   const [view, setView] = createSignal<View>(emptyView());
   const [feed, setFeed] = createSignal<FeedItem[]>([]);
@@ -1194,8 +1201,6 @@ export function TopView() {
   const [startedAt, setStartedAt] = createSignal(Date.now());
 
   let ranges = new Ranges(Date.now());
-  // The window for the selected range.
-  const win = () => ranges.get(windowSpec().label);
   let eventSource: EventSource | null = null;
   let seq = 0;
   let receivedCount = 0;
@@ -1559,7 +1564,7 @@ export function TopView() {
     };
   }
 
-  function summarizeSensors(now: number): SensorSummary | null {
+  function summarizeSensors(win: Window, now: number): SensorSummary | null {
     const fresh = [...sensors.values()]
       .map((entry) => entry.stats)
       .filter(
@@ -1576,8 +1581,8 @@ export function TopView() {
         .filter((v): v is number => typeof v === "number");
       return values.length > 0 ? values.reduce((a, b) => a + b, 0) : null;
     };
-    const pkts = win().total("capture", "pkts");
-    const drops = win().total("capture", "drops");
+    const pkts = win.total("capture", "pkts");
+    const drops = win.total("capture", "drops");
     let worst: SensorSummary["worst"] = null;
     if (fresh.length > 1) {
       for (const stats of fresh) {
@@ -1595,7 +1600,7 @@ export function TopView() {
       pps: sum("pps"),
       bps: sum("bps"),
       packets: pkts,
-      bytes: win().total("capture", "bytes"),
+      bytes: win.total("capture", "bytes"),
       drops,
       dropPct: pkts > 0 ? (drops / pkts) * 100 : null,
       worst,
@@ -1604,25 +1609,28 @@ export function TopView() {
     };
   }
 
-  function topRows(dim: string, kind: NoveltyKind | null, now: number) {
-    return win()
-      .top(dim, TOP_N)
-      .map(([key, count]) => {
-        const id = `${dim}:${key}`;
-        const prev = prevCounts.get(id);
-        return {
-          key,
-          count,
-          delta: prev === undefined ? 0 : Math.max(0, count - prev),
-          isNew: kind ? isNew(kind, key, now) : false,
-        };
-      });
+  function topRows(
+    win: Window,
+    dim: string,
+    kind: NoveltyKind | null,
+    now: number,
+  ) {
+    return win.top(dim, TOP_N).map(([key, count]) => {
+      const id = `${dim}:${key}`;
+      const prev = prevCounts.get(id);
+      return {
+        key,
+        count,
+        delta: prev === undefined ? 0 : Math.max(0, count - prev),
+        isNew: kind ? isNew(kind, key, now) : false,
+      };
+    });
   }
 
-  function rememberCounts(dims: string[]) {
+  function rememberCounts(win: Window, dims: string[]) {
     const next = new Map<string, number>();
     for (const dim of dims) {
-      for (const [key, count] of win().totals.get(dim) || []) {
+      for (const [key, count] of win.totals.get(dim) || []) {
         next.set(`${dim}:${key}`, count);
       }
     }
@@ -1634,29 +1642,38 @@ export function TopView() {
   // measure it over a fraction of a second.
   function tick() {
     setRate(eventRate.sample(receivedCount, feedStatus()));
-    render();
+    render(windowSpec(), paused());
   }
 
-  function render() {
+  function render(spec: WindowSpec, isPaused: boolean) {
     const now = Date.now();
     ranges.advance(now);
     setReceived(receivedCount);
 
-    if (paused() || document.visibilityState === "hidden") {
+    if (isPaused || document.visibilityState === "hidden") {
       return;
     }
 
-    const dnsNames = topRows("dnsname", "dns", now);
-    const snis = topRows("sni", "sni", now);
-    const httpHosts = topRows("http", "http", now);
-    const alertSources = topRows("asrc", null, now);
-    const alertTargets = topRows("adst", null, now);
-    const srcMacs = topRows("smac", null, now);
-    const destMacs = topRows("dmac", null, now);
-    rememberCounts(["dnsname", "sni", "http", "asrc", "adst", "smac", "dmac"]);
+    const win = ranges.get(spec.label);
+    const dnsNames = topRows(win, "dnsname", "dns", now);
+    const snis = topRows(win, "sni", "sni", now);
+    const httpHosts = topRows(win, "http", "http", now);
+    const alertSources = topRows(win, "asrc", null, now);
+    const alertTargets = topRows(win, "adst", null, now);
+    const srcMacs = topRows(win, "smac", null, now);
+    const destMacs = topRows(win, "dmac", null, now);
+    rememberCounts(win, [
+      "dnsname",
+      "sni",
+      "http",
+      "asrc",
+      "adst",
+      "smac",
+      "dmac",
+    ]);
 
     // DHCP clients active within the range, new ones first.
-    const secs = windowSpec().secs;
+    const { secs } = spec;
     const newMacs = new Set<string>();
     const clients: DhcpClient[] = [];
     for (const c of dhcpClients.values()) {
@@ -1674,56 +1691,52 @@ export function TopView() {
       (a, b) =>
         Number(newMacs.has(b.mac)) - Number(newMacs.has(a.mac)) || b.at - a.at,
     );
-    const dhcpServers = win()
-      .top("dhcpsrv", TOP_N)
-      .map(([ip, replies]) => ({
-        ip,
-        replies,
-        offers: win().total("dhcpsrv:offer", ip),
-        acks: win().total("dhcpsrv:ack", ip),
-        naks: win().total("dhcpsrv:nak", ip),
-      }));
+    const dhcpServers = win.top("dhcpsrv", TOP_N).map(([ip, replies]) => ({
+      ip,
+      replies,
+      offers: win.total("dhcpsrv:offer", ip),
+      acks: win.total("dhcpsrv:ack", ip),
+      naks: win.total("dhcpsrv:nak", ip),
+    }));
 
     setView({
-      sensor: summarizeSensors(now),
-      eventsInWindow: win().total("events"),
-      eventTypes: sortEventTypes(win().top("type", 1000)),
+      sensor: summarizeSensors(win, now),
+      eventsInWindow: win.total("events"),
+      eventTypes: sortEventTypes(win.top("type", 1000)),
       severities: [1, 2, 3].map((sev) => ({
         sev,
-        series: win().series("sev", String(sev)),
-        total: win().total("sev", String(sev)),
+        series: win.series("sev", String(sev)),
+        total: win.total("sev", String(sev)),
       })),
-      alertTotal: win().sum("sev"),
-      alertSrcs: win().distinct("asrc"),
-      alertDests: win().distinct("adst"),
-      categories: win()
-        .top("cat", 6)
-        .map(([key, count]) => ({
-          key,
-          count,
-          series: win().series("cat", key),
-        })),
+      alertTotal: win.sum("sev"),
+      alertSrcs: win.distinct("asrc"),
+      alertDests: win.distinct("adst"),
+      categories: win.top("cat", 6).map(([key, count]) => ({
+        key,
+        count,
+        series: win.series("cat", key),
+      })),
       alertSources,
       alertTargets,
       etherSeen,
       srcMacs,
       destMacs,
-      srcMacDistinct: win().distinct("smac"),
-      destMacDistinct: win().distinct("dmac"),
+      srcMacDistinct: win.distinct("smac"),
+      destMacDistinct: win.distinct("dmac"),
       dhcpSeen,
       dhcpServers,
-      dhcpServerCount: win().totals.get("dhcpsrv")?.size ?? 0,
+      dhcpServerCount: win.totals.get("dhcpsrv")?.size ?? 0,
       dnsNames,
       snis,
       httpHosts,
       newCounts: {
-        dns: win().total("new", "dns"),
-        sni: win().total("new", "sni"),
-        http: win().total("new", "http"),
-        sig: win().total("new", "sig"),
+        dns: win.total("new", "dns"),
+        sni: win.total("new", "sni"),
+        http: win.total("new", "http"),
+        sig: win.total("new", "sig"),
       },
       firstCounts: Object.fromEntries(
-        FEED_KINDS.map((kind) => [kind, win().total("first", kind)]),
+        FEED_KINDS.map((kind) => [kind, win.total("first", kind)]),
       ) as Record<FeedKind, number>,
     });
     setFeed([...feedItems]);
@@ -1734,9 +1747,7 @@ export function TopView() {
     });
     setRecentAlerts([...alerts]);
     setDhcpRows(clients);
-    if (!sameSet(newMacs, dhcpNew())) {
-      setDhcpNew(newMacs);
-    }
+    setDhcpNew((current) => (sameSet(current, newMacs) ? current : newMacs));
   }
 
   // Separate from the names baseline so either can fail alone.
@@ -1794,12 +1805,12 @@ export function TopView() {
     pending.forEach(checkNovel);
   }
 
-  function connect() {
+  function connect(sensor: string | undefined) {
     disconnect();
     setConnection("connecting");
     const params = new URLSearchParams();
-    if (searchParams.sensor) {
-      params.set("sensor", searchParams.sensor);
+    if (sensor) {
+      params.set("sensor", sensor);
     }
     const query = params.toString();
     const es = new EventSource("api/firehose/sse" + (query ? `?${query}` : ""));
@@ -1859,7 +1870,7 @@ export function TopView() {
     }
   }
 
-  function reset() {
+  function reset(spec: WindowSpec, isPaused: boolean) {
     const now = Date.now();
     ranges = new Ranges(now);
     setStartedAt(now);
@@ -1881,7 +1892,7 @@ export function TopView() {
     eventRate.reset();
     setDropped(0);
     setSkipped(false);
-    render();
+    render(spec, isPaused);
   }
 
   let rangeLabelRef: HTMLLabelElement | undefined;
@@ -1904,7 +1915,7 @@ export function TopView() {
         if (receivedCount > 0) {
           setSkipped(true);
         }
-        connect();
+        connect(searchParams.sensor);
       },
     );
     return () => {
@@ -1916,23 +1927,23 @@ export function TopView() {
   onCleanup(disconnect);
 
   createEffect(
-    () => searchParams.sensor,
-    () => {
-      reset();
-      connect();
+    () => ({
+      sensor: searchParams.sensor,
+      spec: windowSpec(),
+      isPaused: paused(),
+    }),
+    ({ sensor, spec, isPaused }, previous) => {
+      if (!previous || sensor !== previous.sensor) {
+        reset(spec, isPaused);
+        connect(sensor);
+      } else if (spec !== previous.spec) {
+        // All ranges are counted already; just clear deltas, which
+        // would otherwise compare counts from different ranges.
+        prevCounts = new Map();
+        render(spec, isPaused);
+      }
+      // Pause/resume alone still takes effect on the next tick.
     },
-  );
-
-  // Switch to another range's counts.
-  createEffect(
-    () => windowSpec().label,
-    () => {
-      // Every range is counted all along, so only the "since last
-      // update" deltas need clearing, as they compare across ranges.
-      prevCounts = new Map();
-      render();
-    },
-    { defer: true },
   );
 
   // At most MAX_TYPE_CARDS event type cards so they fit on one row; past
@@ -2016,7 +2027,7 @@ export function TopView() {
                 type="button"
                 class="btn btn-secondary"
                 onClick={(e) => {
-                  reset();
+                  reset(windowSpec(), paused());
                   e.currentTarget.blur();
                 }}
                 title="Clear all counts and start over"
