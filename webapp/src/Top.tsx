@@ -130,42 +130,34 @@ export function Top(props: {
   });
 
   onSettled(() => {
-    return tinykeys(window, {
+    const navigateShortcut = (path: string) => (e: KeyboardEvent) => {
+      if (
+        ["INPUT", "TEXTAREA", "SELECT"].includes((e.target as Element).tagName)
+      ) {
+        return;
+      }
+      // Navigation now settles after this key event. Do not also run the
+      // outgoing page's single-key action (for example s or e in Alerts).
+      e.stopImmediatePropagation();
+      navigate(path);
+    };
+    const unbindNavigation = tinykeys(
+      window,
+      {
+        "g i": navigateShortcut("/inbox"),
+        "g a": navigateShortcut("/alerts"),
+        "g s": navigateShortcut("/escalated"),
+        "g e": navigateShortcut("/events"),
+        "g l": navigateShortcut("/live"),
+      },
+      { capture: true },
+    );
+    const unbind = tinykeys(window, {
       "Shift+?": (e: any) => {
         if (["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) {
           return;
         }
         openHelp();
-      },
-      "g i": (e: any) => {
-        if (["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) {
-          return;
-        }
-        navigate("/inbox");
-      },
-      "g a": (e: any) => {
-        if (["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) {
-          return;
-        }
-        navigate("/alerts");
-      },
-      "g s": (e: any) => {
-        if (["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) {
-          return;
-        }
-        navigate("/escalated");
-      },
-      "g e": (e: any) => {
-        if (["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) {
-          return;
-        }
-        navigate("/events");
-      },
-      "g l": (e: any) => {
-        if (["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) {
-          return;
-        }
-        navigate("/live");
       },
       "Control+\\": (e: any) => {
         if (["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) {
@@ -184,6 +176,10 @@ export function Top(props: {
         }
       },
     });
+    return () => {
+      unbindNavigation();
+      unbind();
+    };
   });
 
   async function logout() {
