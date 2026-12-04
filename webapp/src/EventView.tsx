@@ -791,7 +791,7 @@ export function EventView() {
   interface DisplayObject {
     title: string;
     key: string;
-    rows: { key: string; val: any }[];
+    rows: FlattenedField[];
   }
 
   const displayObjects = createMemo(() => {
@@ -823,10 +823,7 @@ export function EventView() {
     return objects;
   });
 
-  function objectCardValue(
-    objectKey: string,
-    row: DisplayObject["rows"][number],
-  ) {
+  function objectCardValue(objectKey: string, row: FlattenedField) {
     if (typeof row.val === "boolean") {
       return String(row.val);
     }
@@ -1188,7 +1185,8 @@ export function EventView() {
                         }
                       >
                         <tbody>
-                          <For each={eventDetails()!} keyed={(row) => row[0]}>
+                          {/* Labels such as Answer can repeat. */}
+                          <For each={eventDetails()!} keyed={false}>
                             {(e) => (
                               <>
                                 <tr>
@@ -1371,7 +1369,7 @@ export function EventView() {
                                             <tbody>
                                               <For
                                                 each={o().rows}
-                                                keyed={false}
+                                                keyed={(row) => row.pathKey}
                                               >
                                                 {(row) => (
                                                   <tr>
@@ -1514,7 +1512,10 @@ export function EventView() {
                     }
                   >
                     <tbody>
-                      <For each={flattenJson(event())} keyed={(row) => row.key}>
+                      <For
+                        each={flattenJson(event())}
+                        keyed={(row) => row.pathKey}
+                      >
                         {(e) => (
                           <>
                             <tr>
@@ -1619,28 +1620,35 @@ function formatTimestamp(timestamp: string) {
   return ts.format("YYYY-MM-DD HH:mm:ss.SSS");
 }
 
+interface FlattenedField {
+  key: string;
+  pathKey: string;
+  val: any;
+}
+
 function flattenJson(
   object: any,
   prefix: string[] = [],
-  output: { key: string; val: any }[] = [],
-): { key: string; val: any }[] {
+  output: FlattenedField[] = [],
+): FlattenedField[] {
   if (object === null) {
     return output;
   }
   for (const key of Object.keys(object)) {
-    let key_prefix = [...prefix];
-    key_prefix.push(key);
-    let val = object[key];
+    const path = [...prefix, key];
+    const val = object[key];
     switch (typeof val) {
       case "object":
-        flattenJson(val, key_prefix, output);
+        flattenJson(val, path, output);
         break;
-      default:
-        const full_key = key_prefix.join(".");
-        if (!full_key.startsWith("__private.")) {
-          output.push({ key: key_prefix.join("."), val: val });
+      default: {
+        const label = path.join(".");
+        if (!label.startsWith("__private.")) {
+          // The dotted display label cannot distinguish literal dots in keys.
+          output.push({ key: label, pathKey: JSON.stringify(path), val });
         }
         break;
+      }
     }
   }
 
