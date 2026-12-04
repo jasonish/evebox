@@ -114,7 +114,7 @@ export function AdminElastic() {
         title={`${distributionName()} Index Management`}
         subtitle="Per-day event indices, document counts, and disk usage."
       />
-      <Show when={indices.data()}>
+      <Show when={!indices.error() && indices.data()}>
         <table class="table table-striped app-index-management-table">
           <thead>
             <tr>
