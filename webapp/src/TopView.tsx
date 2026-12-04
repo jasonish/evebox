@@ -938,13 +938,13 @@ function TopList(props: {
           </tr>
         </thead>
         <tbody>
-          <For each={props.rows}>
+          <For each={props.rows} keyed={(row) => row.key}>
             {(row) => (
               <tr>
                 <td class="app-count-col text-nowrap">
-                  {row.count.toLocaleString()}
-                  <Show when={row.delta > 0}>
-                    <span class="topview-delta ms-1">▲{row.delta}</span>
+                  {row().count.toLocaleString()}
+                  <Show when={row().delta > 0}>
+                    <span class="topview-delta ms-1">▲{row().delta}</span>
                   </Show>
                 </td>
                 <td class="app-break-anywhere">
@@ -954,20 +954,20 @@ function TopList(props: {
                       <SearchLink
                         target="_blank"
                         field={props.field}
-                        value={row.key}
+                        value={row().key}
                       >
-                        {row.key}
+                        {row().key}
                       </SearchLink>
                     }
                   >
                     <Link
                       target="_blank"
-                      href={`/dashboards/address/${row.key}`}
+                      href={`/dashboards/address/${row().key}`}
                     >
-                      {compressIpv6(row.key)}
+                      {compressIpv6(row().key)}
                     </Link>
                   </Show>
-                  <Show when={row.isNew}>
+                  <Show when={row().isNew}>
                     <span class="badge topview-badge ms-2">new</span>
                   </Show>
                 </td>
@@ -1128,16 +1128,16 @@ function DhcpServersTable(props: { rows: DhcpServerRow[] }) {
           </tr>
         </thead>
         <tbody>
-          <For each={props.rows}>
+          <For each={props.rows} keyed={(row) => row.ip}>
             {(row) => (
               <tr>
                 <td class="app-break-anywhere">
-                  <AddressLink address={row.ip} />
+                  <AddressLink address={row().ip} />
                 </td>
-                <td class="text-end">{row.offers.toLocaleString()}</td>
-                <td class="text-end">{row.acks.toLocaleString()}</td>
-                <td class={["text-end", { "text-danger": row.naks > 0 }]}>
-                  {row.naks.toLocaleString()}
+                <td class="text-end">{row().offers.toLocaleString()}</td>
+                <td class="text-end">{row().acks.toLocaleString()}</td>
+                <td class={["text-end", { "text-danger": row().naks > 0 }]}>
+                  {row().naks.toLocaleString()}
                 </td>
               </tr>
             )}
@@ -2153,24 +2153,28 @@ export function TopView() {
 
         {/* Event type counts, kept to a single row. */}
         <div class="row mt-2 g-2 flex-nowrap">
-          <For each={eventTypeCards()}>
-            {([type, count]) => (
-              <div class="col topview-stat-col">
-                <StatCard
-                  value={count.toLocaleString()}
-                  label={
-                    type === OTHER_TYPES
-                      ? "Other"
-                      : eventNameFromType(type) || type
-                  }
-                  sub={
-                    view().eventsInWindow > 0
-                      ? `${((count / view().eventsInWindow) * 100).toFixed(1)}%`
-                      : undefined
-                  }
-                />
-              </div>
-            )}
+          <For each={eventTypeCards()} keyed={([type]) => type}>
+            {(entry) => {
+              const type = () => entry()[0];
+              const count = () => entry()[1];
+              return (
+                <div class="col topview-stat-col">
+                  <StatCard
+                    value={count().toLocaleString()}
+                    label={
+                      type() === OTHER_TYPES
+                        ? "Other"
+                        : eventNameFromType(type()) || type()
+                    }
+                    sub={
+                      view().eventsInWindow > 0
+                        ? `${((count() / view().eventsInWindow) * 100).toFixed(1)}%`
+                        : undefined
+                    }
+                  />
+                </div>
+              );
+            }}
           </For>
         </div>
 
