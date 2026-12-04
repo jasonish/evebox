@@ -10,8 +10,7 @@ import {
   createSignal,
   For,
   Match,
-  onCleanup,
-  onMount,
+  onSettled,
   Show,
   Switch,
   untrack,
@@ -92,7 +91,7 @@ export function AlertState(props: any) {
   console.log("***** AlertState *****");
   const location = useLocation();
 
-  onMount(() => {
+  onSettled(() => {
     const viewPath = getAlertViewPath(location.pathname);
     const isRestoringEvent =
       viewPath !== undefined &&
@@ -138,7 +137,6 @@ export function Alerts() {
   const [timedOut, setTimedOut] = createSignal(false);
 
   let toggleSelectAllRef: HTMLInputElement | undefined;
-  let bindings: any = null;
   let view: View | undefined = undefined;
 
   // If this is the escalated view we'll move to the "All" time range. The time
@@ -164,8 +162,8 @@ export function Alerts() {
       break;
   }
 
-  onMount(() => {
-    const logger = new Logger("Alerts.onMount");
+  onSettled(() => {
+    const logger = new Logger("Alerts.onSettled");
     logger.log("Start");
 
     if (view == View.Escalated) {
@@ -175,7 +173,7 @@ export function Alerts() {
       });
     }
 
-    bindings = tinykeys(window, {
+    const bindings = tinykeys(window, {
       j: () => {
         const index = cursor();
         moveCursor(index < visibleEvents().length - 1 ? index + 1 : index);
@@ -276,19 +274,16 @@ export function Alerts() {
     }
 
     logger.log("End");
-  });
-
-  onCleanup(() => {
-    if (bindings) {
+    return () => {
       bindings();
-    }
-    idleTimer.stop();
-    untrack(() => {
-      if (savedTimeRange) {
-        console.log("Restoring time range of " + savedTimeRange);
-        SET_TIME_RANGE(savedTimeRange);
-      }
-    });
+      idleTimer.stop();
+      untrack(() => {
+        if (savedTimeRange) {
+          console.log("Restoring time range of " + savedTimeRange);
+          SET_TIME_RANGE(savedTimeRange);
+        }
+      });
+    };
   });
 
   function moveCursor(index: number) {
@@ -1369,7 +1364,7 @@ function PagerRow(props: {
     </div>
   );
 
-  onMount(() => {
+  onSettled(() => {
     for (const trigger of document.querySelectorAll(
       '[data-bs-toggle="tooltip"]',
     )) {

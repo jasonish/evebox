@@ -7,7 +7,7 @@ import {
   createSignal,
   For,
   onCleanup,
-  onMount,
+  onSettled,
   Show,
 } from "solid-js";
 import { Collapse, Dropdown } from "bootstrap";
@@ -129,8 +129,8 @@ export function Top(props: {
     }
   });
 
-  onMount(() => {
-    tinykeys(window, {
+  onSettled(() => {
+    return tinykeys(window, {
       "Shift+?": (e: any) => {
         if (["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) {
           return;

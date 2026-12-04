@@ -15,8 +15,7 @@ import {
   createUniqueId,
   For,
   Match,
-  onCleanup,
-  onMount,
+  onSettled,
   Show,
   Switch,
 } from "solid-js";
@@ -193,28 +192,28 @@ function PreviewContent(props: {
     document.getElementById(tabId(key))?.focus();
   };
 
-  const controller = new AbortController();
-  onCleanup(() => controller.abort());
-
   const record = createMemo(() => fileRecord(props.event, props.file.sha256));
   const size = () => total() ?? record()?.size ?? props.file.size;
   // The server only returns the start of the file.
   const allLoaded = () => total() !== null && data().length >= total()!;
 
-  onMount(async () => {
-    try {
-      const preview = await API.previewFile(
-        { eventId: props.eventId, sha256: props.file.sha256 },
-        controller.signal,
-      );
-      setSource(preview.source);
-      setTotal(preview.total);
-      setData(preview.bytes);
-      setTab(isProbablyText(preview.bytes) ? "text" : "info");
-    } catch (err: any) {
-      if (err?.name === "AbortError") return;
-      setError(errorText(err));
-    }
+  onSettled(() => {
+    const controller = new AbortController();
+    API.previewFile(
+      { eventId: props.eventId, sha256: props.file.sha256 },
+      controller.signal,
+    )
+      .then((preview) => {
+        setSource(preview.source);
+        setTotal(preview.total);
+        setData(preview.bytes);
+        setTab(isProbablyText(preview.bytes) ? "text" : "info");
+      })
+      .catch((err: any) => {
+        if (err?.name === "AbortError") return;
+        setError(errorText(err));
+      });
+    return () => controller.abort();
   });
 
   const download = async () => {

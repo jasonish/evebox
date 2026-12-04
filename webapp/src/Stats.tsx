@@ -7,7 +7,7 @@ import {
   createSignal,
   For,
   onCleanup,
-  onMount,
+  onSettled,
   Show,
 } from "solid-js";
 import type { JSX } from "@solidjs/web";
@@ -123,7 +123,7 @@ export function Stats(): JSX.Element {
   (window as any).updateAllCharts = updateAllCharts;
 
   // Enforce max 7-day time range for stats page
-  onMount(() => {
+  onSettled(() => {
     if (TIME_RANGE() === "") {
       SET_TIME_RANGE("7d");
     }

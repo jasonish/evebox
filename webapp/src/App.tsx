@@ -6,14 +6,7 @@ import {
   useNavigate,
   type RouteSectionProps,
 } from "@solidjs/router";
-import {
-  createEffect,
-  createSignal,
-  Loading,
-  onCleanup,
-  onMount,
-  Show,
-} from "solid-js";
+import { createEffect, createSignal, Loading, onSettled, Show } from "solid-js";
 
 import * as API from "./api";
 import { serverConfig, serverConfigSet } from "./config";
@@ -47,13 +40,6 @@ function AuthenticationRequired(props: RouteSectionProps) {
   let mounted = false;
   let configRefresh: number | undefined;
 
-  onCleanup(() => {
-    mounted = false;
-    if (configRefresh !== undefined) {
-      window.clearInterval(configRefresh);
-    }
-  });
-
   createEffect(IS_AUTHENTICATED, (authenticated) => {
     // The mounted flag guards the callback; it is not an auth change.
     if (!authenticated && mounted) {
@@ -68,8 +54,8 @@ function AuthenticationRequired(props: RouteSectionProps) {
     }
   });
 
-  onMount(() => {
-    console.log("Wrapper.onMount: checking user");
+  onSettled(() => {
+    console.log("Wrapper.onSettled: checking user");
     API.getUser()
       .then((user: any) => {
         console.log(`Hello ${user.username}`);
@@ -107,6 +93,12 @@ function AuthenticationRequired(props: RouteSectionProps) {
         );
       });
     mounted = true;
+    return () => {
+      mounted = false;
+      if (configRefresh !== undefined) {
+        window.clearInterval(configRefresh);
+      }
+    };
   });
 
   return (

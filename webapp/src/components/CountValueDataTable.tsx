@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: (C) 2023 Jason Ish <jason@codemonkey.net>
 // SPDX-License-Identifier: MIT
 
-import { For, JSXElement, Show, onMount } from "solid-js";
+import { For, JSXElement, Show, onSettled } from "solid-js";
 import { SearchLink } from "../common/SearchLink";
 import { BiInfoCircle } from "../icons";
 import { Tooltip } from "bootstrap";
@@ -20,7 +20,7 @@ export function CountValueDataTable(props: {
 }) {
   let tooltipRef: HTMLSpanElement | undefined;
 
-  onMount(() => {
+  onSettled(() => {
     // Initialize tooltips when the component mounts
     if (tooltipRef && props.tooltip) {
       new Tooltip(tooltipRef, {

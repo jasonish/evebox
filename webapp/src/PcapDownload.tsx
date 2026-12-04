@@ -7,7 +7,7 @@ import {
   createUniqueId,
   For,
   onCleanup,
-  onMount,
+  onSettled,
   Show,
 } from "solid-js";
 import { useSearchParams } from "@solidjs/router";
@@ -575,7 +575,7 @@ export function PcapDownload() {
 
   // Available sources are point-in-time (agents connect and go away);
   // fetch on entry and let "Automatic" stay correct regardless.
-  onMount(() => {
+  onSettled(() => {
     const controller = new AbortController();
     API.getPcapSources(controller.signal)
       .then((available) => {
@@ -592,7 +592,7 @@ export function PcapDownload() {
     API.getPcapRouting(controller.signal)
       .then(setRouting)
       .catch(() => {});
-    onCleanup(() => controller.abort());
+    return () => controller.abort();
   });
 
   createEffect(eventId, (id) => {

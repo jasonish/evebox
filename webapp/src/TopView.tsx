@@ -18,7 +18,7 @@ import {
   createSignal,
   For,
   onCleanup,
-  onMount,
+  onSettled,
   Show,
 } from "solid-js";
 import type { JSX } from "@solidjs/web";
@@ -641,7 +641,7 @@ function Panel(props: {
 }) {
   let tooltipRef: HTMLSpanElement | undefined;
 
-  onMount(() => {
+  onSettled(() => {
     if (tooltipRef && props.tooltip) {
       new Tooltip(tooltipRef, { trigger: "hover" });
     }
@@ -1200,7 +1200,6 @@ export function TopView() {
   // The window for the selected range.
   const win = () => ranges.get(windowSpec().label);
   let eventSource: EventSource | null = null;
-  let tickTimer: number | undefined;
   let seq = 0;
   let receivedCount = 0;
   const eventRate = new EventRate();
@@ -1890,20 +1889,18 @@ export function TopView() {
 
   let rangeLabelRef: HTMLLabelElement | undefined;
 
-  let stopParking: (() => void) | null = null;
-
-  onMount(() => {
+  onSettled(() => {
     if (rangeLabelRef) {
       new Tooltip(rangeLabelRef, { trigger: "hover" });
     }
     loadBaseline();
     loadDhcpBaseline();
-    tickTimer = window.setInterval(tick, TICK_MS);
+    const tickTimer = window.setInterval(tick, TICK_MS);
     // A page left hidden while reading from the datastore, or navigated
     // away from, lets go of the connection, so the server can stop
     // polling. What arrived meanwhile isn't counted, which the Events
     // card mentions.
-    stopParking = parkWhileHidden(
+    const stopParking = parkWhileHidden(
       () => feedStatus()?.source === "datastore",
       disconnect,
       () => {
@@ -1913,15 +1910,13 @@ export function TopView() {
         connect();
       },
     );
+    return () => {
+      window.clearInterval(tickTimer);
+      stopParking();
+    };
   });
 
-  onCleanup(() => {
-    disconnect();
-    if (tickTimer !== undefined) {
-      window.clearInterval(tickTimer);
-    }
-    stopParking?.();
-  });
+  onCleanup(disconnect);
 
   createEffect(
     () => searchParams.sensor,

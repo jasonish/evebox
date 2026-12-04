@@ -15,7 +15,7 @@ import {
   For,
   Match,
   onCleanup,
-  onMount,
+  onSettled,
   Show,
   Switch,
 } from "solid-js";
@@ -126,11 +126,7 @@ export function Live() {
   let pausedDropped = 0;
   let pausedReasons = new Set<string>();
   let lostConnection = false;
-  let flushTimer: number | undefined;
-  let rateTimer: number | undefined;
   const eventRate = new EventRate();
-  let keybindings: (() => void) | null = null;
-  let stopParking: (() => void) | null = null;
 
   const eventRows = createMemo(
     () => rows().filter((row) => row.kind === "event") as LiveEventRow[],
@@ -424,13 +420,13 @@ export function Live() {
       });
   }
 
-  onMount(() => {
+  onSettled(() => {
     loadEventTypes();
     document.addEventListener("visibilitychange", onVisibilityChange);
     // A page left hidden while reading from the datastore, or navigated
     // away from, lets go of the connection, so the server can stop
     // polling. Events from while it was disconnected aren't shown.
-    stopParking = parkWhileHidden(
+    const stopParking = parkWhileHidden(
       () => feedStatus()?.source === "datastore",
       disconnect,
       () => {
@@ -440,11 +436,14 @@ export function Live() {
         connect();
       },
     );
-    flushTimer = window.setInterval(() => flush(paused()), FLUSH_INTERVAL_MS);
-    rateTimer = window.setInterval(() => {
+    const flushTimer = window.setInterval(
+      () => flush(paused()),
+      FLUSH_INTERVAL_MS,
+    );
+    const rateTimer = window.setInterval(() => {
       setRate(eventRate.sample(received(), feedStatus()));
     }, 1000);
-    keybindings = tinykeys(window, {
+    const keybindings = tinykeys(window, {
       p: (e) => {
         if (isInput(e)) return;
         togglePaused();
@@ -455,22 +454,16 @@ export function Live() {
         e.preventDefault();
       },
     });
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.clearInterval(flushTimer);
+      window.clearInterval(rateTimer);
+      keybindings();
+      stopParking();
+    };
   });
 
-  onCleanup(() => {
-    disconnect();
-    document.removeEventListener("visibilitychange", onVisibilityChange);
-    if (flushTimer !== undefined) {
-      window.clearInterval(flushTimer);
-    }
-    if (rateTimer !== undefined) {
-      window.clearInterval(rateTimer);
-    }
-    if (keybindings) {
-      keybindings();
-    }
-    stopParking?.();
-  });
+  onCleanup(disconnect);
 
   // Reconnect when any server side filter changes. Clear the view as the
   // old events may no longer match.

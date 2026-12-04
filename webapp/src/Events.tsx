@@ -9,8 +9,7 @@ import {
   createSignal,
   For,
   Match,
-  onCleanup,
-  onMount,
+  onSettled,
   Show,
   Switch,
 } from "solid-js";
@@ -134,11 +133,10 @@ export function Events() {
     f?: string | string[];
   }>();
   const [cursor, setCursor] = createSignal(0);
-  let keybindings: any = null;
 
-  onMount(() => {
-    console.log("Events.onMount");
-    keybindings = tinykeys(window, {
+  onSettled(() => {
+    console.log("Events.onSettled");
+    return tinykeys(window, {
       j: () => {
         const current = cursor();
         const next = current < events().length - 1 ? current + 1 : current;
@@ -171,12 +169,6 @@ export function Events() {
         archive(cursor());
       },
     });
-  });
-
-  onCleanup(() => {
-    if (keybindings) {
-      keybindings();
-    }
   });
 
   // The URL owns the filter list. Treat an unchanged list as the same
@@ -689,13 +681,13 @@ function EventTypeSummary(props: {
     updateColumnCount();
   });
 
-  onMount(() => {
+  onSettled(() => {
     const observer = new ResizeObserver(updateColumnCount);
     if (summaryElement) {
       observer.observe(summaryElement);
       updateColumnCount();
     }
-    onCleanup(() => observer.disconnect());
+    return () => observer.disconnect();
   });
 
   function label(eventType: string): string {

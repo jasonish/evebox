@@ -12,7 +12,7 @@ import {
   For,
   Match,
   onCleanup,
-  onMount,
+  onSettled,
   Setter,
   Show,
   Switch,
@@ -80,7 +80,6 @@ export function EventView() {
   const [showCommentForm, setShowCommentForm] = createSignal(false);
   const navigate = useNavigate();
   const location = useLocation();
-  let keybindings: any = null;
   let referer: null | string = null;
   let rawJsonRef: any = null;
 
@@ -222,12 +221,12 @@ export function EventView() {
     },
   );
 
-  onMount(() => {
+  onSettled(() => {
     const ignoreKey = (e: any) => {
       return ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName);
     };
 
-    keybindings = tinykeys(window, {
+    const keybindings = tinykeys(window, {
       u: (e: any) => {
         if (ignoreKey(e)) {
           return;
@@ -257,14 +256,9 @@ export function EventView() {
 
     referer = (location.state as any)?.referer || null;
     if (referer) {
-      console.log("EventView.onMount: referer=" + referer);
+      console.log("EventView.onSettled: referer=" + referer);
     }
-  });
-
-  onCleanup(() => {
-    if (keybindings) {
-      keybindings();
-    }
+    return keybindings;
   });
 
   createEffect(
