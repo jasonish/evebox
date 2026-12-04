@@ -173,7 +173,7 @@ export function FormattedTimestamp(props: {
     }
   });
 
-  return <>{formatted}</>;
+  return <>{formatted()}</>;
 }
 
 export function TimestampCell(props: {

@@ -13,7 +13,9 @@ export class IdleTimer {
   };
 
   constructor(private ms: number = 60000) {
-    [this.timeout, this.setTimeout] = createSignal(0);
+    const [timeout, setTimeout] = createSignal(0);
+    this.timeout = timeout;
+    this.setTimeout = setTimeout;
     window.addEventListener("mousemove", this.eventListener);
     window.addEventListener("keypress", this.eventListener);
     this.resetTimer();
