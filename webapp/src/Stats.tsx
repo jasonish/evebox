@@ -7,7 +7,6 @@ import {
   createSignal,
   For,
   onCleanup,
-  onSettled,
   Show,
 } from "solid-js";
 import type { JSX } from "@solidjs/web";
@@ -113,6 +112,7 @@ export function Stats(): JSX.Element {
   } | null>(null);
 
   let charts: any[] = [];
+  let loadGeneration = 0;
 
   // Function to update all charts (for crosshair sync)
   function updateAllCharts() {
@@ -122,14 +122,8 @@ export function Stats(): JSX.Element {
   // Make it available globally for the buildChart function
   (window as any).updateAllCharts = updateAllCharts;
 
-  // Enforce max 7-day time range for stats page
-  onSettled(() => {
-    if (TIME_RANGE() === "") {
-      SET_TIME_RANGE("7d");
-    }
-  });
-
   onCleanup(() => {
+    loadGeneration++;
     destroyAllCharts();
   });
 
@@ -142,9 +136,14 @@ export function Stats(): JSX.Element {
         searchParams.sensor,
       ] as const,
     ([range, min, max], prev) => {
-      // Changing range leaves a pinned window. Wait for the URL update
-      // instead of loading the old timestamps and then loading again.
-      if (prev && prev[0] !== range && (min || max)) {
+      // Stats cannot query All. Wait for the normalized range before loading.
+      if (range === "") {
+        SET_TIME_RANGE("7d");
+        return;
+      }
+      // Normalizing All to Last Week preserves the pinned URL. A user
+      // range change leaves that window and waits for the URL update.
+      if (prev && (prev[0] || "7d") !== range && (min || max)) {
         setSearchParams({
           min_timestamp: undefined,
           max_timestamp: undefined,
@@ -249,13 +248,14 @@ export function Stats(): JSX.Element {
 
   function refresh() {
     const tw = timeWindow();
-    loadData(searchParams.sensor, tw);
+    if (tw) loadData(searchParams.sensor, tw);
   }
 
   function loadData(
     selectedSensor: string | undefined,
-    timeWindow: { min: string; max: string } | null,
+    timeWindow: { min: string; max: string },
   ) {
+    const generation = ++loadGeneration;
     destroyAllCharts();
 
     console.log("Loading charts...");
@@ -266,9 +266,10 @@ export function Stats(): JSX.Element {
         return statsAggBySensor(
           chart.field,
           chart.differential,
-          timeWindow?.min,
-          timeWindow?.max,
+          timeWindow.min,
+          timeWindow.max,
         ).then((response) => {
+          if (generation !== loadGeneration) return;
           // Capture time range from first response
           if (i === 0 && response.min_timestamp && response.max_timestamp) {
             setTimeRange({
