@@ -22,6 +22,7 @@ import { serverConfig } from "./config";
 import { IS_AUTHENTICATED } from "./global";
 import { SET_TIME_RANGE, TIME_RANGE, TIME_RANGE_OPTIONS } from "./timeRange";
 import { hashHref, NavLink } from "./ui/Link";
+import { isModalOpen } from "./ui/Modal";
 import "./ui/bootstrap";
 
 export const [showHelp, setShowHelp] = createSignal(false);
@@ -106,7 +107,10 @@ export function Top(props: {
     );
     const unbind = tinykeys(window, {
       "Shift+?": (e: any) => {
-        if (["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) {
+        if (
+          isModalOpen() ||
+          ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)
+        ) {
           return;
         }
         openHelp();

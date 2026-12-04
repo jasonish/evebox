@@ -5,6 +5,12 @@ import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 import { type JSX, Portal } from "@solidjs/web";
 import { Modal as BootstrapModal } from "bootstrap";
 
+let openModalCount = 0;
+
+export function isModalOpen(): boolean {
+  return openModalCount > 0;
+}
+
 export interface ModalProps {
   show: boolean;
   // The user asked to close the modal: Escape, a click on the backdrop,
@@ -80,6 +86,13 @@ function ModalDialog(props: {
   let disposed = false;
   let opener: Element | null = null;
 
+  const releaseOpenModal = () => {
+    if (visible) {
+      visible = false;
+      openModalCount--;
+    }
+  };
+
   // Bootstrap ignores show() and hide() while a transition is running,
   // so this is called again as each transition ends.
   const sync = () => {
@@ -110,7 +123,10 @@ function ModalDialog(props: {
     let backdropPress = false;
     document.addEventListener("keydown", onDocumentKeyDown);
     element.addEventListener("show.bs.modal", () => {
-      visible = true;
+      if (!visible && !disposed) {
+        visible = true;
+        openModalCount++;
+      }
       opening = true;
       backdropPress = false;
       opener = document.activeElement;
@@ -144,7 +160,7 @@ function ModalDialog(props: {
       }
     });
     element.addEventListener("hidden.bs.modal", () => {
-      visible = false;
+      releaseOpenModal();
       if (disposed) {
         // Bootstrap moves a detached modal into <body> to show it.
         created.dispose();
@@ -190,6 +206,7 @@ function ModalDialog(props: {
       return;
     }
     if (visible) {
+      releaseOpenModal();
       // Let Bootstrap remove the backdrop and the scroll lock. The
       // hidden handler disposes of the instance.
       sync();
