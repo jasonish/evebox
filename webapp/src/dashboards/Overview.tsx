@@ -249,9 +249,13 @@ export function Overview() {
         s.data = [];
       });
 
+      // This only tracks whether this stream has populated the chart. Do not
+      // use the reactive chart data as request bookkeeping.
+      let hasProtocolRows = false;
       return API.getSseAgg(request, signal, (data) => {
         if (data) {
-          if (protocols.data.length == 0) {
+          if (!hasProtocolRows) {
+            hasProtocolRows = data.rows.length > 0;
             console.log("SSE request for flow protos: first response");
             setProtocols((s) => {
               s.data = data.rows;
