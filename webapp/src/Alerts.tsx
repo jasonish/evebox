@@ -147,27 +147,28 @@ export function Alerts() {
   // to when we leave the escalated view.
   let savedTimeRange: undefined | string = undefined;
 
-  switch (location.pathname) {
-    case "/inbox":
-      view = View.Inbox;
-      break;
-    case "/escalated":
-      view = View.Escalated;
-      break;
-    case "/alerts":
-      view = View.Alerts;
-      break;
-    default:
-      console.log(
-        `Location path ${location.pathname} not supported here, redirecting to /inbox`,
-      );
-      navigate("/inbox");
-      break;
-  }
-
   onSettled(() => {
     const logger = new Logger("Alerts.onSettled");
     logger.log("Start");
+
+    const pathname = location.pathname;
+    switch (pathname) {
+      case "/inbox":
+        view = View.Inbox;
+        break;
+      case "/escalated":
+        view = View.Escalated;
+        break;
+      case "/alerts":
+        view = View.Alerts;
+        break;
+      default:
+        console.log(
+          `Location path ${pathname} not supported here, redirecting to /inbox`,
+        );
+        navigate("/inbox");
+        break;
+    }
 
     if (view == View.Escalated) {
       untrack(() => {
@@ -961,15 +962,16 @@ export function Alerts() {
               <tbody>
                 <For each={visibleEvents()}>
                   {(event, i) => {
-                    let severity = event._source.alert?.severity || 3;
-                    let alert = event._source.alert!;
+                    const severity = () => event._source.alert?.severity || 3;
+                    const sid = () => event._source.alert!.signature_id;
                     return (
                       <>
                         <tr
                           class={{
-                            "evebox-row-info table-info": severity > 2,
-                            "evebox-row-warning table-warning": severity === 2,
-                            "table-danger": severity === 1,
+                            "evebox-row-info table-info": severity() > 2,
+                            "evebox-row-warning table-warning":
+                              severity() === 2,
+                            "table-danger": severity() === 1,
                             "event-row": true,
                           }}
                           onClick={() => {
@@ -1048,7 +1050,7 @@ export function Alerts() {
                               class="app-show-on-hover ms-1"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                addFilter("@sid", "+", alert.signature_id);
+                                addFilter("@sid", "+", sid());
                               }}
                               title="Filter for this SID"
                             >
@@ -1058,7 +1060,7 @@ export function Alerts() {
                               class="app-show-on-hover ms-1"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                addFilter("@sid", "-", alert.signature_id);
+                                addFilter("@sid", "-", sid());
                               }}
                               title="Filter out this SID"
                             >
@@ -1130,10 +1132,10 @@ export function Alerts() {
                                     onClick={(e) => {
                                       e.preventDefault();
                                       e.stopPropagation();
-                                      selectBySignatureId(alert.signature_id);
+                                      selectBySignatureId(sid());
                                     }}
                                   >
-                                    Select all with SID {alert.signature_id}
+                                    Select all with SID {sid()}
                                   </a>
                                 </li>
 
@@ -1144,10 +1146,10 @@ export function Alerts() {
                                     onClick={(e) => {
                                       e.preventDefault();
                                       e.stopPropagation();
-                                      filterForSignatureId(alert.signature_id);
+                                      filterForSignatureId(sid());
                                     }}
                                   >
-                                    Filter for SID {alert.signature_id}
+                                    Filter for SID {sid()}
                                   </a>
                                 </li>
                                 <li>
@@ -1157,10 +1159,10 @@ export function Alerts() {
                                     onClick={(e) => {
                                       e.preventDefault();
                                       e.stopPropagation();
-                                      filterOutSignatureId(alert.signature_id);
+                                      filterOutSignatureId(sid());
                                     }}
                                   >
-                                    Filter out SID {alert.signature_id}
+                                    Filter out SID {sid()}
                                   </a>
                                 </li>
                                 <li>
@@ -1274,66 +1276,65 @@ export function Alerts() {
 }
 
 export function AlertDescription(props: { event: EventWrapper }) {
-  const source = props.event._source;
-  const alert = source.alert!;
+  const source = () => props.event._source;
+  const alert = () => source().alert!;
+  const badges = createMemo(() => {
+    const { host, app_proto, dns, tls, quic, http } = source();
+    const badges: [kind: string, label: string][] = [];
 
-  let badges = [];
+    if (host && host.length > 0) {
+      badges.push(["primary", `sensor:${host}`]);
+    }
 
-  if (source.host && source.host.length > 0) {
-    badges.push(["primary", `sensor:${source.host}`]);
-  }
+    if (app_proto && app_proto != "failed") {
+      badges.push(["secondary", `app_proto:${app_proto}`]);
+    }
 
-  if (source.app_proto && source.app_proto != "failed") {
-    badges.push(["secondary", `app_proto:${source.app_proto}`]);
-  }
+    if (dns?.query) {
+      badges.push(["secondary", `rrname:${dns.query[0]?.rrname}`]);
+    }
 
-  if (source.dns?.query) {
-    badges.push([
-      "secondary",
-      `rrname:${props.event?._source?.dns?.query?.[0]?.rrname}`,
-    ]);
-  }
+    if (dns?.queries?.[0]?.rrname) {
+      badges.push(["secondary", `rrname:${dns.queries[0].rrname}`]);
+    }
 
-  if (source.dns?.queries?.[0]?.rrname) {
-    badges.push([
-      "secondary",
-      `rrname:${props.event?._source?.dns?.queries?.[0]?.rrname}`,
-    ]);
-  }
+    if (tls?.sni) {
+      badges.push(["secondary", `sni:${tls.sni}`]);
+    }
 
-  if (source.tls?.sni) {
-    badges.push(["secondary", `sni:${props.event?._source?.tls?.sni}`]);
-  }
+    if (quic?.sni) {
+      badges.push(["secondary", `sni:${quic.sni}`]);
+    }
 
-  if (source.quic?.sni) {
-    badges.push(["secondary", `sni:${props.event?._source?.quic?.sni}`]);
-  }
+    if (http?.hostname) {
+      badges.push(["secondary", `hostname:${http.hostname}`]);
+    }
 
-  if (source.http?.hostname) {
-    badges.push([
-      "secondary",
-      `hostname:${props.event?._source?.http?.hostname}`,
-    ]);
-  }
+    return badges;
+  });
+  const isAutoArchived = () => {
+    const tags = source().tags;
+    return (
+      tags &&
+      (tags.indexOf("evebox.auto-archived") > -1 ||
+        tags.indexOf("evebox.auto_archived") > -1)
+    );
+  };
 
   return (
     <>
-      <Show when={alert.action && alert.action !== "allowed"}>
-        <span class="badge bg-warning me-1">{alert.action.toUpperCase()}</span>
+      <Show when={alert().action && alert().action !== "allowed"}>
+        <span class="badge bg-warning me-1">
+          {alert().action.toUpperCase()}
+        </span>
       </Show>
-      {alert.signature}{" "}
-      <For each={badges}>
-        {(b) => {
-          return <span class={"me-2 badge text-bg-" + b[0]}>{b[1]}</span>;
-        }}
+      {alert().signature}{" "}
+      <For each={badges()} keyed={false}>
+        {(b) => (
+          <span class={["me-2 badge", `text-bg-${b()[0]}`]}>{b()[1]}</span>
+        )}
       </For>
-      <Show
-        when={
-          source.tags &&
-          (source.tags.indexOf("evebox.auto-archived") > -1 ||
-            source.tags.indexOf("evebox.auto_archived") > -1)
-        }
-      >
+      <Show when={isAutoArchived()}>
         <span class="badge text-bg-secondary me-2">auto-archived</span>
       </Show>
     </>
