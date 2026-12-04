@@ -30,18 +30,6 @@ export function CountValueDataTable(props: {
     }
   });
 
-  const searchLink = (value: any) => {
-    if (props.searchField) {
-      return (
-        <SearchLink value={value} field={props.searchField}>
-          {value}
-        </SearchLink>
-      );
-    } else {
-      return <SearchLink value={value}>{value}</SearchLink>;
-    }
-  };
-
   const title = () => {
     if (typeof props.title === "function") {
       return props.title();
@@ -105,11 +93,15 @@ export function CountValueDataTable(props: {
                 </tr>
               </thead>
               <tbody>
-                <For each={props.rows}>
+                <For each={props.rows} keyed={(row) => row.key}>
                   {(row) => (
                     <tr>
-                      <td class="app-count-col">{row.count}</td>
-                      <td class="app-break-anywhere">{searchLink(row.key)}</td>
+                      <td class="app-count-col">{row().count}</td>
+                      <td class="app-break-anywhere">
+                        <SearchLink field={props.searchField} value={row().key}>
+                          {row().key}
+                        </SearchLink>
+                      </td>
                     </tr>
                   )}
                 </For>
