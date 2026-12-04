@@ -663,15 +663,15 @@ function EventTypeSummary(props: {
   const total = createMemo(() =>
     props.rows.reduce((sum, row) => sum + row.count, 0),
   );
+  const itemCount = () => rows().length + 1;
   const [columnCount, setColumnCount] = createSignal(1);
   let summaryElement: HTMLDivElement | undefined;
 
-  function updateColumnCount() {
+  function updateColumnCount(itemCount: number) {
     if (!summaryElement) {
       return;
     }
 
-    const itemCount = rows().length + 1;
     const rootFontSize = Number.parseFloat(
       getComputedStyle(document.documentElement).fontSize,
     );
@@ -686,15 +686,14 @@ function EventTypeSummary(props: {
     setColumnCount(Math.ceil(itemCount / rowCount));
   }
 
-  createEffect(rows, () => {
-    updateColumnCount();
-  });
+  createEffect(itemCount, updateColumnCount);
 
   onSettled(() => {
-    const observer = new ResizeObserver(updateColumnCount);
+    const resize = () => updateColumnCount(itemCount());
+    const observer = new ResizeObserver(resize);
     if (summaryElement) {
       observer.observe(summaryElement);
-      updateColumnCount();
+      resize();
     }
     return () => observer.disconnect();
   });
