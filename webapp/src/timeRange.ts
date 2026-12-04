@@ -57,3 +57,12 @@ export function SET_TIME_RANGE(range: string) {
   _SET_TIME_RANGE(range);
   localStorage.setItem("TIME_RANGE", range);
 }
+
+export function normalizeEmptyTimeRange(): void {
+  _SET_TIME_RANGE((range) => {
+    if (range !== "") return range;
+    const normalized = "7d";
+    localStorage.setItem("TIME_RANGE", normalized);
+    return normalized;
+  });
+}

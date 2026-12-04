@@ -7,10 +7,12 @@ import {
   createSignal,
   For,
   onCleanup,
+  onSettled,
   Show,
 } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { Top, TIME_RANGE, SET_TIME_RANGE } from "./Top";
+import { Top, TIME_RANGE } from "./Top";
+import { normalizeEmptyTimeRange } from "./timeRange";
 import { timeRangeAsSeconds } from "./settings";
 import { statsAggBySensor } from "./api";
 import { Chart } from "chart.js";
@@ -105,6 +107,10 @@ export function Stats(): JSX.Element {
     min_timestamp: string;
     max_timestamp: string;
   }>();
+
+  // Stats needs a bounded range. Normalize All once when entering the page.
+  onSettled(normalizeEmptyTimeRange);
+
   const [loadingCounter, setLoadingCounter] = createSignal(0);
   const [timeRange, setTimeRange] = createSignal<{
     min: string;
@@ -168,11 +174,8 @@ export function Stats(): JSX.Element {
         timeWindow(),
       ] as const,
     ([range, min, max, sensor, requestedWindow], prev) => {
-      // Stats cannot query All. Wait for the normalized range before loading.
-      if (range === "") {
-        SET_TIME_RANGE("7d");
-        return;
-      }
+      // Stats cannot query All; wait for entry normalization.
+      if (range === "") return;
       // Normalizing All to Last Week preserves the pinned URL. A user
       // range change leaves that window and waits for the URL update.
       if (prev && (prev[0] || "7d") !== range && (min || max)) {
