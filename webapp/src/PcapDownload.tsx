@@ -6,7 +6,6 @@ import {
   createSignal,
   createUniqueId,
   For,
-  on,
   onCleanup,
   onMount,
   Show,
@@ -596,45 +595,41 @@ export function PcapDownload() {
     onCleanup(() => controller.abort());
   });
 
-  createEffect(
-    on(eventId, (id) => {
-      requestedEventId = id;
-      setEventContext(undefined);
-      setEventContextFailed(false);
+  createEffect(eventId, (id) => {
+    requestedEventId = id;
+    setEventContext(undefined);
+    setEventContextFailed(false);
 
-      if (!id) {
-        setEventContextLoading(false);
-        setFilter("");
-        setStart(to_datetime_local_input());
-        return;
-      }
+    if (!id) {
+      setEventContextLoading(false);
+      setFilter("");
+      setStart(to_datetime_local_input());
+      return;
+    }
 
-      setEventContextLoading(true);
-      getEventById(id)
-        .then((event) => {
-          if (requestedEventId !== id) return;
-          setEventContext(event._source);
-          setFilter(buildFlowFilter(event._source));
-          setStart(
-            to_datetime_local_input(
-              event._source.flow?.start || event._source.timestamp,
-            ),
-          );
-        })
-        .catch((err: any) => {
-          if (requestedEventId !== id) return;
-          console.error(
-            `Failed to load event context for PCAP download: ${err}`,
-          );
-          setEventContextFailed(true);
-        })
-        .finally(() => {
-          if (requestedEventId === id) {
-            setEventContextLoading(false);
-          }
-        });
-    }),
-  );
+    setEventContextLoading(true);
+    getEventById(id)
+      .then((event) => {
+        if (requestedEventId !== id) return;
+        setEventContext(event._source);
+        setFilter(buildFlowFilter(event._source));
+        setStart(
+          to_datetime_local_input(
+            event._source.flow?.start || event._source.timestamp,
+          ),
+        );
+      })
+      .catch((err: any) => {
+        if (requestedEventId !== id) return;
+        console.error(`Failed to load event context for PCAP download: ${err}`);
+        setEventContextFailed(true);
+      })
+      .finally(() => {
+        if (requestedEventId === id) {
+          setEventContextLoading(false);
+        }
+      });
+  });
 
   const automaticSource = () =>
     automaticPcapSource(

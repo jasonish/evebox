@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: (C) 2026 Jason Ish <jason@codemonkey.net>
 // SPDX-License-Identifier: MIT
 
-import { createEffect, createSignal, on, onCleanup, Show } from "solid-js";
+import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 
 // The length of Bootstrap's .fade transition.
@@ -37,33 +37,29 @@ export function Toast(props: {
   let closeTimer: number | undefined;
 
   createEffect(
-    on(
-      () => props.show ?? true,
-      (show) => {
-        window.clearTimeout(leaveTimer);
-        if (show) {
-          setPhase("shown");
-          return;
-        }
-        setPhase((current) => (current === "hidden" ? current : "leaving"));
-        leaveTimer = window.setTimeout(() => setPhase("hidden"), FADE_MS);
-      },
-    ),
+    () => props.show ?? true,
+    (show) => {
+      window.clearTimeout(leaveTimer);
+      if (show) {
+        setPhase("shown");
+        return;
+      }
+      setPhase((current) => (current === "hidden" ? current : "leaving"));
+      leaveTimer = window.setTimeout(() => setPhase("hidden"), FADE_MS);
+    },
   );
 
   createEffect(
-    on(
-      () =>
-        props.autohide && (props.show ?? true)
-          ? (props.delay ?? DEFAULT_DELAY)
-          : undefined,
-      (delay) => {
-        window.clearTimeout(closeTimer);
-        if (delay !== undefined) {
-          closeTimer = window.setTimeout(() => props.onClose?.(), delay);
-        }
-      },
-    ),
+    () =>
+      props.autohide && (props.show ?? true)
+        ? (props.delay ?? DEFAULT_DELAY)
+        : undefined,
+    (delay) => {
+      window.clearTimeout(closeTimer);
+      if (delay !== undefined) {
+        closeTimer = window.setTimeout(() => props.onClose?.(), delay);
+      }
+    },
   );
 
   onCleanup(() => {

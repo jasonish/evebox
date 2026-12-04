@@ -5,7 +5,6 @@ import { TIME_RANGE, Top } from "../Top";
 import {
   createEffect,
   createSignal,
-  on,
   onCleanup,
   Show,
   createStore,
@@ -117,15 +116,14 @@ export function AlertsDashboard() {
 
   // refresh must return nothing: Solid 2 treats an effect's return as cleanup.
   createEffect(
-    on(
+    () =>
       [
-        TIME_RANGE,
-        () => searchParams.sensor,
-        () => searchParams.q,
-        excludeArchived,
-      ],
-      refresh,
-    ),
+        TIME_RANGE(),
+        searchParams.sensor,
+        searchParams.q,
+        excludeArchived(),
+      ] as const,
+    refresh,
   );
 
   function buildChart(response: any) {

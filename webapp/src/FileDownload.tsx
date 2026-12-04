@@ -4,7 +4,7 @@
 // Preview and download of files extracted by Suricata's file-store
 // output.
 
-import { createEffect, createSignal, For, on, Show } from "solid-js";
+import { createEffect, createSignal, For, Show } from "solid-js";
 import { API } from "./api";
 import { addError } from "./Notifications";
 import { EventSource } from "./types";
@@ -97,13 +97,11 @@ export function FileActions(props: {
   // The event view is reused across navigation: a preview belongs to
   // the event it was opened from.
   createEffect(
-    on(
-      () => props.eventId,
-      () => {
-        setPreviewing(null);
-      },
-      { defer: true },
-    ),
+    () => props.eventId,
+    () => {
+      setPreviewing(null);
+    },
+    { defer: true },
   );
 
   const download = async (file: EventFile) => {

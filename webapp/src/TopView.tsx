@@ -17,7 +17,6 @@ import {
   createEffect,
   createSignal,
   For,
-  on,
   onCleanup,
   onMount,
   Show,
@@ -1925,27 +1924,23 @@ export function TopView() {
   });
 
   createEffect(
-    on(
-      () => searchParams.sensor,
-      () => {
-        reset();
-        connect();
-      },
-    ),
+    () => searchParams.sensor,
+    () => {
+      reset();
+      connect();
+    },
   );
 
   // Switch to another range's counts.
   createEffect(
-    on(
-      () => windowSpec().label,
-      () => {
-        // Every range is counted all along, so only the "since last
-        // update" deltas need clearing, as they compare across ranges.
-        prevCounts = new Map();
-        render();
-      },
-      { defer: true },
-    ),
+    () => windowSpec().label,
+    () => {
+      // Every range is counted all along, so only the "since last
+      // update" deltas need clearing, as they compare across ranges.
+      prevCounts = new Map();
+      render();
+    },
+    { defer: true },
   );
 
   // At most MAX_TYPE_CARDS event type cards so they fit on one row; past

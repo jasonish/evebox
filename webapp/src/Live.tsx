@@ -14,7 +14,6 @@ import {
   createSignal,
   For,
   Match,
-  on,
   onCleanup,
   onMount,
   Show,
@@ -476,21 +475,17 @@ export function Live() {
   // Reconnect when any server side filter changes. Clear the view as the
   // old events may no longer match.
   createEffect(
-    on(
-      () => [searchParams.event_type, searchParams.sensor, searchParams.q],
-      () => {
-        clear();
-        connect();
-      },
-    ),
+    () => [searchParams.event_type, searchParams.sensor, searchParams.q],
+    () => {
+      clear();
+      connect();
+    },
   );
 
   // Apply a reduced row limit immediately, without waiting for new events.
-  createEffect(
-    on(maxRows, (max) => {
-      setRows((current) => trim(current, max));
-    }),
-  );
+  createEffect(maxRows, (max) => {
+    setRows((current) => trim(current, max));
+  });
 
   const filtered = createMemo(
     () => !!(searchParams.event_type || searchParams.sensor || searchParams.q),

@@ -11,7 +11,6 @@ import {
   createUniqueId,
   For,
   Match,
-  on,
   onCleanup,
   onMount,
   Setter,
@@ -201,7 +200,8 @@ export function EventView() {
   // different event. Until discovery succeeds, the quick action stays
   // disabled because it cannot confirm that the event's source is available.
   createEffect(
-    on([event, () => serverConfig()?.pcap], ([current, pcap]) => {
+    () => [event(), serverConfig()?.pcap] as const,
+    ([current, pcap]) => {
       setPcapSources(undefined);
       if (!current || pcap == null) {
         return;
@@ -218,8 +218,8 @@ export function EventView() {
       API.getPcapRouting(controller.signal)
         .then(setPcapRouting)
         .catch(() => {});
-      onCleanup(() => controller.abort());
-    }),
+      return () => controller.abort();
+    },
   );
 
   onMount(() => {
@@ -268,13 +268,14 @@ export function EventView() {
   });
 
   createEffect(
-    on([event, srcIpDns, destIpDns], () => {
+    () => [event(), srcIpDns(), destIpDns()] as const,
+    () => {
       for (const trigger of document.querySelectorAll(
         '[data-bs-toggle="popover"]',
       )) {
         new bootstrap.Popover(trigger);
       }
-    }),
+    },
   );
 
   const geoIp = createMemo<{ source?: EcsGeo; destination?: EcsGeo }>(() => {
@@ -299,69 +300,65 @@ export function EventView() {
   });
 
   createEffect(
-    on(
-      () => params.id,
-      (id) => {
-        // This component is reused between events. Cancel any download for
-        // the previous event before loading the new one so the result and
-        // the Cancel control are not misattributed to the new event.
-        cancelPcapDownload();
-        console.log(`-- Requested event ID: ${id}`);
-        console.log(`-- Active event ID: ${eventStore.active?._id}`);
-        console.log(`-- Events in store: ${eventStore.events.length}`);
-        refreshEvent(id);
-      },
-    ),
+    () => params.id,
+    (id) => {
+      // This component is reused between events. Cancel any download for
+      // the previous event before loading the new one so the result and
+      // the Cancel control are not misattributed to the new event.
+      cancelPcapDownload();
+      console.log(`-- Requested event ID: ${id}`);
+      console.log(`-- Active event ID: ${eventStore.active?._id}`);
+      console.log(`-- Events in store: ${eventStore.events.length}`);
+      refreshEvent(id);
+    },
   );
 
   // Find DNS.
   createEffect(
-    on(
-      () => event()?._source,
-      (source) => {
-        if (!source) {
-          return;
-        }
-        const src_ip = source.src_ip;
-        const dest_ip = source.dest_ip;
-        const host = source.host;
+    () => event()?._source,
+    (source) => {
+      if (!source) {
+        return;
+      }
+      const src_ip = source.src_ip;
+      const dest_ip = source.dest_ip;
+      const host = source.host;
 
-        setSrcIpDns(null);
-        setDestIpDns(null);
-        if (!src_ip || !dest_ip) {
-          return;
-        }
+      setSrcIpDns(null);
+      setDestIpDns(null);
+      if (!src_ip || !dest_ip) {
+        return;
+      }
 
-        // Use flow start if available, otherwise use the event timestamp.
-        const before = source.flow?.start || source.timestamp;
+      // Use flow start if available, otherwise use the event timestamp.
+      const before = source.flow?.start || source.timestamp;
 
-        api
-          .get("/api/find-dns", {
-            src_ip: src_ip,
-            dest_ip: dest_ip,
-            before,
-            host,
-          })
-          .then((response) => {
-            if (response.data.rrnames?.length > 0) {
-              setSrcIpDns(response.data.rrnames);
-            }
-          });
+      api
+        .get("/api/find-dns", {
+          src_ip: src_ip,
+          dest_ip: dest_ip,
+          before,
+          host,
+        })
+        .then((response) => {
+          if (response.data.rrnames?.length > 0) {
+            setSrcIpDns(response.data.rrnames);
+          }
+        });
 
-        api
-          .get("/api/find-dns", {
-            src_ip: dest_ip,
-            dest_ip: src_ip,
-            before,
-            host,
-          })
-          .then((response) => {
-            if (response.data.rrnames?.length > 0) {
-              setDestIpDns(response.data.rrnames);
-            }
-          });
-      },
-    ),
+      api
+        .get("/api/find-dns", {
+          src_ip: dest_ip,
+          dest_ip: src_ip,
+          before,
+          host,
+        })
+        .then((response) => {
+          if (response.data.rrnames?.length > 0) {
+            setDestIpDns(response.data.rrnames);
+          }
+        });
+    },
   );
 
   function activeListEvent(id: string) {
@@ -1667,21 +1664,19 @@ function PrettyJson(props: any) {
   let output: HTMLPreElement | undefined;
 
   createEffect(
-    on(
-      () => {
-        const json = { ...props.json };
-        delete json.__private;
-        return prettyPrintJson.toHtml(json, {
-          quoteKeys: true,
-          trailingCommas: false,
-        });
-      },
-      (html) => {
-        if (output) {
-          output.innerHTML = html;
-        }
-      },
-    ),
+    () => {
+      const json = { ...props.json };
+      delete json.__private;
+      return prettyPrintJson.toHtml(json, {
+        quoteKeys: true,
+        trailingCommas: false,
+      });
+    },
+    (html) => {
+      if (output) {
+        output.innerHTML = html;
+      }
+    },
   );
 
   return (

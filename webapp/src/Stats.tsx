@@ -6,7 +6,6 @@ import {
   createMemo,
   createSignal,
   For,
-  on,
   onCleanup,
   onMount,
   Show,
@@ -135,26 +134,25 @@ export function Stats(): JSX.Element {
   });
 
   createEffect(
-    on(
+    () =>
       [
-        TIME_RANGE,
-        () => searchParams.min_timestamp,
-        () => searchParams.max_timestamp,
-        () => searchParams.sensor,
-      ],
-      ([range, min, max], prev) => {
-        // Changing range leaves a pinned window. Wait for the URL update
-        // instead of loading the old timestamps and then loading again.
-        if (prev && prev[0] !== range && (min || max)) {
-          setSearchParams({
-            min_timestamp: undefined,
-            max_timestamp: undefined,
-          });
-          return;
-        }
-        refresh();
-      },
-    ),
+        TIME_RANGE(),
+        searchParams.min_timestamp,
+        searchParams.max_timestamp,
+        searchParams.sensor,
+      ] as const,
+    ([range, min, max], prev) => {
+      // Changing range leaves a pinned window. Wait for the URL update
+      // instead of loading the old timestamps and then loading again.
+      if (prev && prev[0] !== range && (min || max)) {
+        setSearchParams({
+          min_timestamp: undefined,
+          max_timestamp: undefined,
+        });
+        return;
+      }
+      refresh();
+    },
   );
 
   function destroyAllCharts() {

@@ -10,7 +10,6 @@ import {
   createEffect,
   createSignal,
   Loading,
-  on,
   onCleanup,
   onMount,
   Show,
@@ -55,21 +54,19 @@ function AuthenticationRequired(props: RouteSectionProps) {
     }
   });
 
-  createEffect(
-    on(IS_AUTHENTICATED, (authenticated) => {
-      // The mounted flag guards the callback; it is not an auth change.
-      if (!authenticated && mounted) {
-        console.log(
-          "App is mounted but not authenticated, redirecting to login.",
-        );
-        navigate(
-          `/login?redirectTo=${encodeURIComponent(
-            location.pathname + "?" + location.search,
-          )}`,
-        );
-      }
-    }),
-  );
+  createEffect(IS_AUTHENTICATED, (authenticated) => {
+    // The mounted flag guards the callback; it is not an auth change.
+    if (!authenticated && mounted) {
+      console.log(
+        "App is mounted but not authenticated, redirecting to login.",
+      );
+      navigate(
+        `/login?redirectTo=${encodeURIComponent(
+          location.pathname + "?" + location.search,
+        )}`,
+      );
+    }
+  });
 
   onMount(() => {
     console.log("Wrapper.onMount: checking user");

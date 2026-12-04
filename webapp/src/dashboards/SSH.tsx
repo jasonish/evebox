@@ -2,13 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { TIME_RANGE, Top } from "../Top";
-import {
-  createEffect,
-  createSignal,
-  on,
-  onCleanup,
-  createStore,
-} from "solid-js";
+import { createEffect, createSignal, onCleanup, createStore } from "solid-js";
 import { API, fetchAgg } from "../api";
 import { Chart } from "chart.js";
 import { useSearchParams } from "@solidjs/router";
@@ -81,7 +75,8 @@ export function SshDashboard() {
 
   // refresh must return nothing: Solid 2 treats an effect's return as cleanup.
   createEffect(
-    on([TIME_RANGE, () => searchParams.sensor, () => searchParams.q], refresh),
+    () => [TIME_RANGE(), searchParams.sensor, searchParams.q] as const,
+    refresh,
   );
 
   function refresh() {

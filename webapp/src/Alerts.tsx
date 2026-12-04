@@ -10,7 +10,6 @@ import {
   createSignal,
   For,
   Match,
-  on,
   onCleanup,
   onMount,
   Show,
@@ -310,35 +309,31 @@ export function Alerts() {
 
   // Fall back a page if a list update empties the current page.
   createEffect(
-    on([getOffset, () => visibleEvents().length], ([offset, count]) => {
+    () => [getOffset(), visibleEvents().length] as const,
+    ([offset, count]) => {
       if (count === 0 && offset > 0) {
         logger.log("No more visible events, moving to previous page");
         setOffset(offset - getRowCount());
       }
-    }),
+    },
   );
 
-  createEffect(
-    on(idleTimer.timeout, (timeout) => {
-      if (timeout) {
-        logger.log("Idle timeout, refreshing");
-        refresh();
-      }
-    }),
-  );
+  createEffect(idleTimer.timeout, (timeout) => {
+    if (timeout) {
+      logger.log("Idle timeout, refreshing");
+      refresh();
+    }
+  });
 
   // Manage the state of the select all checkbox.
   createEffect(
-    on(
-      [() => visibleEvents().length, () => getSelectedEvents().length],
-      ([visible, selected]) => {
-        if (toggleSelectAllRef) {
-          toggleSelectAllRef.checked = selected > 0;
-          toggleSelectAllRef.indeterminate =
-            selected > 0 && selected !== visible;
-        }
-      },
-    ),
+    () => [visibleEvents().length, getSelectedEvents().length] as const,
+    ([visible, selected]) => {
+      if (toggleSelectAllRef) {
+        toggleSelectAllRef.checked = selected > 0;
+        toggleSelectAllRef.indeterminate = selected > 0 && selected !== visible;
+      }
+    },
   );
 
   function toggleSelected(i: number) {
@@ -350,30 +345,27 @@ export function Alerts() {
 
   // Initial loading is handled separately; these changes refetch the list.
   createEffect(
-    on(
+    () =>
       [
-        () => searchParams.q,
-        TIME_RANGE,
-        () => searchParams.sensor,
-        () => searchParams.f,
-      ],
-      () => {
-        refresh();
-      },
-      { defer: true },
-    ),
+        searchParams.q,
+        TIME_RANGE(),
+        searchParams.sensor,
+        searchParams.f,
+      ] as const,
+    () => {
+      refresh();
+    },
+    { defer: true },
   );
 
   createEffect(
-    on(
-      [getSortBy, getSortOrder],
-      ([sortBy, sortOrder]) => {
-        const events = eventStore.events.slice();
-        sortAlerts(events, sortBy, sortOrder);
-        updateEventList(events);
-      },
-      { defer: true },
-    ),
+    () => [getSortBy(), getSortOrder()] as const,
+    ([sortBy, sortOrder]) => {
+      const events = eventStore.events.slice();
+      sortAlerts(events, sortBy, sortOrder);
+      updateEventList(events);
+    },
+    { defer: true },
   );
 
   function refresh() {

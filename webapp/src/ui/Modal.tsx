@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: (C) 2026 Jason Ish <jason@codemonkey.net>
 // SPDX-License-Identifier: MIT
 
-import { createEffect, createSignal, on, onCleanup, Show } from "solid-js";
+import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 import { type JSX, Portal } from "@solidjs/web";
 import { Modal as BootstrapModal } from "bootstrap";
 
@@ -34,14 +34,12 @@ export function Modal(props: ModalProps) {
   const [mounted, setMounted] = createSignal(false);
 
   createEffect(
-    on(
-      () => props.show,
-      (show) => {
-        if (show) {
-          setMounted(true);
-        }
-      },
-    ),
+    () => props.show,
+    (show) => {
+      if (show) {
+        setMounted(true);
+      }
+    },
   );
 
   return (
@@ -166,24 +164,22 @@ function ModalDialog(props: {
   };
 
   createEffect(
-    on(
-      () => props.show,
-      (show) => {
-        wanted = show;
+    () => props.show,
+    (show) => {
+      wanted = show;
+      if (!show) {
+        dismissAfterEnter = false;
+      }
+      if (!modal) {
         if (!show) {
-          dismissAfterEnter = false;
+          // Closed again before it was ever shown.
+          props.onExited();
+          return;
         }
-        if (!modal) {
-          if (!show) {
-            // Closed again before it was ever shown.
-            props.onExited();
-            return;
-          }
-          modal = create();
-        }
-        sync();
-      },
-    ),
+        modal = create();
+      }
+      sync();
+    },
   );
 
   onCleanup(() => {

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: (C) 2024 Jason Ish <jason@codemonkey.net>
 // SPDX-License-Identifier: MIT
 
-import { createStore, Show, createEffect, createMemo, on } from "solid-js";
+import { createStore, Show, createEffect, createMemo } from "solid-js";
 import * as api from "../../api";
 
 import { createFetch } from "../../ui/createFetch";
@@ -121,29 +121,23 @@ export function Admin() {
   const [localRetentionSizeSettings, setLocalRetentionSizeSettings] =
     createStore<RetentionSettings>(defaultRetentionSizeSettings());
 
-  createEffect(
-    on(autoArchiveSettings.data, (settings) => {
-      if (settings) {
-        setLocalAutoArchiveSettings(settings);
-      }
-    }),
-  );
+  createEffect(autoArchiveSettings.data, (settings) => {
+    if (settings) {
+      setLocalAutoArchiveSettings(settings);
+    }
+  });
 
-  createEffect(
-    on(retentionSettings.data, (settings) => {
-      if (settings) {
-        setLocalRetentionSettings(settings);
-      }
-    }),
-  );
+  createEffect(retentionSettings.data, (settings) => {
+    if (settings) {
+      setLocalRetentionSettings(settings);
+    }
+  });
 
-  createEffect(
-    on(retentionSizeSettings.data, (settings) => {
-      if (settings) {
-        setLocalRetentionSizeSettings(settings);
-      }
-    }),
-  );
+  createEffect(retentionSizeSettings.data, (settings) => {
+    if (settings) {
+      setLocalRetentionSizeSettings(settings);
+    }
+  });
 
   const archiveSettingsModified = createMemo(() => {
     return (

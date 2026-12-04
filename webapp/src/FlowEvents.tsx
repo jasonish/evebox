@@ -13,7 +13,6 @@ import {
   createResource,
   createSignal,
   For,
-  on,
   Show,
 } from "solid-js";
 import type { JSX } from "@solidjs/web";
@@ -82,12 +81,10 @@ export function FlowEvents(props: { event: EventWrapper }) {
   // until expanded.
   const [expanded, setExpanded] = createSignal(false);
   createEffect(
-    on(
-      () => props.event._source.flow_id,
-      () => {
-        setExpanded(false);
-      },
-    ),
+    () => props.event._source.flow_id,
+    () => {
+      setExpanded(false);
+    },
   );
   const collapsible = () => rows().length > COLLAPSED_ROWS + 2;
   const visibleRows = () =>

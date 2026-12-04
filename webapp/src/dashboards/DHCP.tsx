@@ -3,7 +3,7 @@
 
 import { TIME_RANGE, Top } from "../Top";
 import * as api from "../api";
-import { createEffect, createSignal, For, on } from "solid-js";
+import { createEffect, createSignal, For } from "solid-js";
 import { EventSource } from "../types";
 import { parse_timestamp } from "../datetime";
 import { useSearchParams } from "@solidjs/router";
@@ -21,7 +21,7 @@ export function DHCP() {
   const [loading, setLoading] = createSignal(0);
 
   // refresh must return nothing: Solid 2 treats an effect's return as cleanup.
-  createEffect(on([TIME_RANGE, () => searchParams.sensor], refresh));
+  createEffect(() => [TIME_RANGE(), searchParams.sensor] as const, refresh);
 
   function refresh() {
     loadingTracker(setLoading, async () => {

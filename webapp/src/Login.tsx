@@ -5,7 +5,6 @@ import {
   createEffect,
   createResource,
   createSignal,
-  on,
   Show,
   Suspense,
   createStore,
@@ -56,7 +55,8 @@ export const Login = () => {
   };
 
   createEffect(
-    on([loginOptions, () => searchParams.redirectTo], ([options, redirect]) => {
+    () => [loginOptions(), searchParams.redirectTo] as const,
+    ([options, redirect]) => {
       if (options && !options.authentication.required) {
         const redirectTo = redirect || "/inbox";
         console.log(
@@ -64,7 +64,7 @@ export const Login = () => {
         );
         navigate(redirectTo);
       }
-    }),
+    },
   );
 
   return (

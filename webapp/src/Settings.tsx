@@ -15,21 +15,22 @@ import {
 } from "./preferences";
 
 import * as bootstrap from "bootstrap";
-import { createEffect, on } from "solid-js";
+import { createEffect } from "solid-js";
 import { BiQuestionCircle } from "./icons";
 import "./ui/bootstrap";
 
 export function Settings() {
   // Initialize the popovers once, after the form is rendered.
   createEffect(
-    on([], () => {
+    () => [] as const,
+    () => {
       const popoverTriggerList = document.querySelectorAll(
         '[data-bs-toggle="popover"]',
       );
       for (const element of popoverTriggerList) {
         new bootstrap.Popover(element, { html: true });
       }
-    }),
+    },
   );
 
   const query_timeout_tooltip =

@@ -9,7 +9,6 @@ import {
   createSignal,
   For,
   Match,
-  on,
   onCleanup,
   onMount,
   Show,
@@ -200,19 +199,15 @@ export function Events() {
     }
   }
 
-  createEffect(
-    on(eventsParams, (params) => {
-      loadEvents(params);
-    }),
-  );
+  createEffect(eventsParams, (params) => {
+    loadEvents(params);
+  });
 
-  createEffect(
-    on(eventTypeCountsQuery, (query) => {
-      if (query !== undefined) {
-        loadEventTypeCounts(query);
-      }
-    }),
-  );
+  createEffect(eventTypeCountsQuery, (query) => {
+    if (query !== undefined) {
+      loadEventTypeCounts(query);
+    }
+  });
 
   function openEventById(id: string) {
     navigate(`/event/${id}`, {
@@ -690,11 +685,9 @@ function EventTypeSummary(props: {
     setColumnCount(Math.ceil(itemCount / rowCount));
   }
 
-  createEffect(
-    on(rows, () => {
-      updateColumnCount();
-    }),
-  );
+  createEffect(rows, () => {
+    updateColumnCount();
+  });
 
   onMount(() => {
     const observer = new ResizeObserver(updateColumnCount);
