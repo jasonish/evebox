@@ -16,11 +16,12 @@ import { CountValueDataTable } from "../components/CountValueDataTable";
 
 import { RefreshButton } from "../common/RefreshButton";
 import dayjs from "dayjs";
+import { formatSuffix } from "./common";
 
 interface AggResults {
   loading: boolean;
   rows: AggResponseRow[];
-  timestamp: null | dayjs.Dayjs;
+  timestamp: Date | null;
 }
 
 function defaultAggResults(): AggResults {
@@ -482,7 +483,7 @@ export function Address() {
       API.getSseAgg(request, signal, (data) => {
         if (data) {
           loader.setter((s) => {
-            s.timestamp = dayjs(data.earliest_ts);
+            s.timestamp = dayjs(data.earliest_ts).toDate();
           });
           loader.setter((s) => {
             s.rows = data.rows;
@@ -496,13 +497,6 @@ export function Address() {
       });
     }
   }
-
-  const formatSuffix = (timestamp: dayjs.Dayjs | null) => {
-    if (timestamp) {
-      return `since ${timestamp.fromNow()}`;
-    }
-    return undefined;
-  };
 
   return (
     <>

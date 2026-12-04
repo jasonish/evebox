@@ -21,11 +21,12 @@ import { getChartCanvasElement, loadingTracker } from "../util";
 import { CountValueDataTable } from "../components/CountValueDataTable";
 import { StatCard } from "../components/StatCard";
 import dayjs from "dayjs";
+import { formatSuffix } from "./common";
 
 interface AggResults {
   loading: boolean;
   rows: any[];
-  timestamp: null | dayjs.Dayjs;
+  timestamp: Date | null;
 }
 
 function defaultAggResults(): AggResults {
@@ -191,9 +192,8 @@ export function Overview() {
             s.loading = false;
           });
         } else {
-          const timestamp = dayjs(data.earliest_ts);
           setTopAlerts((s) => {
-            s.timestamp = timestamp;
+            s.timestamp = dayjs(data.earliest_ts).toDate();
           });
           setTopAlerts((s) => {
             s.rows = data.rows;
@@ -222,7 +222,7 @@ export function Overview() {
           });
         } else {
           setTopDnsRequests((s) => {
-            s.timestamp = dayjs(data.earliest_ts);
+            s.timestamp = dayjs(data.earliest_ts).toDate();
           });
           setTopDnsRequests((s) => {
             s.rows = data.rows;
@@ -295,7 +295,7 @@ export function Overview() {
       return API.getSseAgg(request, signal, (data) => {
         if (data) {
           setTopTlsSni((s) => {
-            s.timestamp = dayjs(data.earliest_ts);
+            s.timestamp = dayjs(data.earliest_ts).toDate();
           });
           setTopTlsSni((s) => {
             s.rows = data.rows;
@@ -323,7 +323,7 @@ export function Overview() {
       return API.getSseAgg(request, signal, (data) => {
         if (data) {
           setTopQuicSni((s) => {
-            s.timestamp = dayjs(data.earliest_ts);
+            s.timestamp = dayjs(data.earliest_ts).toDate();
           });
           setTopQuicSni((s) => {
             s.rows = data.rows;
@@ -351,7 +351,7 @@ export function Overview() {
       return API.getSseAgg(request, signal, (data) => {
         if (data) {
           setTopSourceIp((s) => {
-            s.timestamp = dayjs(data.earliest_ts);
+            s.timestamp = dayjs(data.earliest_ts).toDate();
           });
           setTopSourceIp((s) => {
             s.rows = data.rows;
@@ -379,7 +379,7 @@ export function Overview() {
       return API.getSseAgg(request, signal, (data) => {
         if (data) {
           setTopDestIp((s) => {
-            s.timestamp = dayjs(data.earliest_ts);
+            s.timestamp = dayjs(data.earliest_ts).toDate();
           });
           setTopDestIp((s) => {
             s.rows = data.rows;
@@ -407,7 +407,7 @@ export function Overview() {
       return API.getSseAgg(request, signal, (data) => {
         if (data) {
           setTopSourcePort((s) => {
-            s.timestamp = dayjs(data.earliest_ts);
+            s.timestamp = dayjs(data.earliest_ts).toDate();
           });
           setTopSourcePort((s) => {
             s.rows = data.rows;
@@ -435,7 +435,7 @@ export function Overview() {
       return API.getSseAgg(request, signal, (data) => {
         if (data) {
           setTopDestPort((s) => {
-            s.timestamp = dayjs(data.earliest_ts);
+            s.timestamp = dayjs(data.earliest_ts).toDate();
           });
           setTopDestPort((s) => {
             s.rows = data.rows;
@@ -586,13 +586,6 @@ export function Overview() {
     }
     histogram = new Chart(ctx, config);
   }
-
-  const formatSuffix = (timestamp: dayjs.Dayjs | null) => {
-    if (timestamp) {
-      return `since ${timestamp.fromNow()}`;
-    }
-    return undefined;
-  };
 
   return (
     <>

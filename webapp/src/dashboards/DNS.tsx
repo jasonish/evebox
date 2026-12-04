@@ -20,6 +20,7 @@ import { StatCard } from "../components/StatCard";
 import { Colors } from "../common/colors";
 
 import dayjs from "dayjs";
+import { formatSuffix } from "./common";
 
 interface CountValueRow {
   count: number;
@@ -29,7 +30,7 @@ interface CountValueRow {
 interface Model {
   rows: CountValueRow[];
   loading: boolean;
-  timestamp: null | dayjs.Dayjs;
+  timestamp: Date | null;
 }
 
 function defaultModel(): Model {
@@ -343,7 +344,7 @@ export function DnsDashboard() {
               s.rows = data.rows;
             });
             loader.setter((s) => {
-              s.timestamp = dayjs(data.earliest_ts);
+              s.timestamp = dayjs(data.earliest_ts).toDate();
             });
           } else {
             loader.setter((s) => {
@@ -354,13 +355,6 @@ export function DnsDashboard() {
       });
     }
   }
-
-  const formatSuffix = (timestamp: dayjs.Dayjs | null) => {
-    if (timestamp) {
-      return `since ${timestamp.fromNow()}`;
-    }
-    return undefined;
-  };
 
   const formatCount = (count: number | null) =>
     count === null ? null : count.toLocaleString();

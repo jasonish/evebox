@@ -22,7 +22,8 @@ export interface CountValueRow {
 export interface Model {
   rows: CountValueRow[];
   loading: boolean;
-  timestamp: null | dayjs.Dayjs;
+  // A native Date is an atomic store value, unlike a Dayjs instance.
+  timestamp: Date | null;
 }
 
 export function defaultModel(): Model {
@@ -37,8 +38,8 @@ export function defaultModel(): Model {
 // then shown as a lower bound.
 export const DISTINCT_LIMIT = 500;
 
-export const formatSuffix = (timestamp: dayjs.Dayjs | null) =>
-  timestamp ? `since ${timestamp.fromNow()}` : undefined;
+export const formatSuffix = (timestamp: Date | null) =>
+  timestamp ? `since ${dayjs(timestamp).fromNow()}` : undefined;
 
 export const formatCount = (count: number | null) =>
   count === null ? null : count.toLocaleString();
@@ -118,7 +119,7 @@ export function runAggLoaders(
             s.rows = data.rows;
           });
           loader.setter((s) => {
-            s.timestamp = dayjs(data.earliest_ts);
+            s.timestamp = dayjs(data.earliest_ts).toDate();
           });
         } else {
           loader.setter((s) => {
