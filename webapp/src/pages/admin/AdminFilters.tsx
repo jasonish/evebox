@@ -7,29 +7,22 @@ import { createFetch } from "../../ui/createFetch";
 import { AdminPageHeader } from "./AdminLayout";
 
 export function AdminFilters() {
-  const [filters0, setFilters] = createSignal<any[]>([]);
   const filters = createFetch(API.fetchFilters);
+  // A search overrides the displayed rows until the next successful fetch.
+  const [visibleFilters, setVisibleFilters] = createSignal<any[]>(
+    () => filters.data() ?? [],
+  );
   createEffect(filters.error, (error) => {
     if (error) console.error("Failed to load auto-archive filters:", error);
   });
   const [showRaw, setShowRaw] = createSignal(false);
-  let filterRef: any = undefined;
 
-  createEffect(filters.data, (value) => {
-    setFilters(value ?? []);
-  });
-
-  const onFilterChange = () => {
-    const filterString = filterRef?.value;
-    if (!filterString) {
-      setFilters(filters.data() ?? []);
-      return;
-    }
-
-    setFilters(
-      (filters.data() ?? []).filter((a: any) => {
-        return JSON.stringify(a).indexOf(filterString) > -1;
-      }),
+  const onFilterChange = (filterString: string) => {
+    const rows = filters.data() ?? [];
+    setVisibleFilters(
+      filterString
+        ? rows.filter((row: any) => JSON.stringify(row).includes(filterString))
+        : rows,
     );
   };
 
@@ -56,16 +49,15 @@ export function AdminFilters() {
             Show raw JSON
           </label>
           <input
-            ref={filterRef}
             type="text"
             class="form-control w-auto"
             placeholder="Filter..."
-            onInput={onFilterChange}
+            onInput={(e) => onFilterChange(e.currentTarget.value)}
           />
         </div>
       </AdminPageHeader>
       <Show when={filters.data()}>
-        <For each={filters0()}>
+        <For each={visibleFilters()}>
           {(filter) => {
             return (
               <>
