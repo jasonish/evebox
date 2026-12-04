@@ -364,9 +364,7 @@ export function Alerts() {
   createEffect(
     () => [getSortBy(), getSortOrder()] as const,
     ([sortBy, sortOrder]) => {
-      const events = eventStore.events.slice();
-      sortAlerts(events, sortBy, sortOrder);
-      updateEventList(events);
+      updateEventList((events) => sortAlerts(events, sortBy, sortOrder));
     },
     { defer: true },
   );

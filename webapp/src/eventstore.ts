@@ -45,16 +45,25 @@ export function loadEvents(events: EventWrapper[]) {
   });
 }
 
-// Reorder or remove existing rows without clearing their selection.
-export function updateEventList(events: AlertRow[]) {
+// Reorder the draft in place, or remove rows and prune their selection.
+export function updateEventList(
+  update: AlertRow[] | ((events: AlertRow[]) => void),
+) {
+  if (typeof update === "function") {
+    setEventStore((s) => {
+      update(s.events);
+    });
+    return;
+  }
+
   const selected: EventStore["selected"] = {};
-  for (const { rowKey } of events) {
+  for (const { rowKey } of update) {
     if (eventStore.selected[rowKey]) {
       selected[rowKey] = true;
     }
   }
   setEventStore((s) => {
-    s.events = events;
+    s.events = update;
     s.selected = selected;
   });
 }
