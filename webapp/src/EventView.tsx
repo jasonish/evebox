@@ -1170,14 +1170,14 @@ export function EventView() {
                         }
                       >
                         <tbody>
-                          <For each={eventDetails()!}>
+                          <For each={eventDetails()!} keyed={(row) => row[0]}>
                             {(e) => (
                               <>
                                 <tr>
                                   <td style={"min-width: 8em;"}>
-                                    <b>{e[0]}</b>
+                                    <b>{e()[0]}</b>
                                   </td>
-                                  <td>{e[1]}</td>
+                                  <td>{e()[1]}</td>
                                 </tr>
                               </>
                             )}
@@ -1526,12 +1526,12 @@ export function EventView() {
                     }
                   >
                     <tbody>
-                      <For each={flattenJson(event())}>
+                      <For each={flattenJson(event())} keyed={(row) => row.key}>
                         {(e) => (
                           <>
                             <tr>
-                              <td>{e.key}</td>
-                              <td class="app-break-anywhere">{e.val}</td>
+                              <td>{e().key}</td>
+                              <td class="app-break-anywhere">{e().val}</td>
                             </tr>
                           </>
                         )}
@@ -1719,15 +1719,18 @@ function Base64BufferCard(props: {
               <div class="card-body p-2">
                 <table class={"m-0 table table-borderless table-striped"}>
                   <tbody>
-                    <For each={prettyHex(base64ToBytes(props.buffer))}>
+                    <For
+                      each={prettyHex(base64ToBytes(props.buffer))}
+                      keyed={false}
+                    >
                       {(e) => (
                         <>
                           <tr class="app-hex-row">
                             <td class="app-hex-cell">
-                              <pre class="app-hex-pre">{e[0]}</pre>
+                              <pre class="app-hex-pre">{e()[0]}</pre>
                             </td>
                             <td class="app-hex-cell">
-                              <pre class="app-hex-pre">{e[1]}</pre>
+                              <pre class="app-hex-pre">{e()[1]}</pre>
                             </td>
                           </tr>
                         </>
@@ -1757,8 +1760,8 @@ function HighlightedRule(props: { rule: string }) {
         <span class="app-rule-header-direction">{parsed()!.header[4]}</span>{" "}
         <span class="app-rule-header-addr">{parsed()!.header[5]}</span>{" "}
         <span class="app-rule-header-port">{parsed()!.header[6]}</span> (
-        <For each={parsed()!.options}>
-          {(option) => <HighlightedRuleOption option={option} />}
+        <For each={parsed()!.options} keyed={false}>
+          {(option) => <HighlightedRuleOption option={option()} />}
         </For>
         )
       </div>
@@ -2223,38 +2226,39 @@ function History(props: {
             <div class="card-header">History</div>
             <div class="card-body p-0">
               <ul class="list-group">
-                <For each={props.history}>
+                {/* History is append-only and its entries have no IDs. */}
+                <For each={props.history} keyed={false}>
                   {(entry) => (
                     <>
                       <li class="list-group-item">
-                        {formatTimestamp(entry.timestamp).slice(0, -4)}
+                        {formatTimestamp(entry().timestamp).slice(0, -4)}
                         {" - "}
-                        <Switch fallback={entry.action}>
-                          <Match when={entry.action == "archived"}>
+                        <Switch fallback={entry().action}>
+                          <Match when={entry().action == "archived"}>
                             Archived
                           </Match>
-                          <Match when={entry.action == "auto-archived"}>
+                          <Match when={entry().action == "auto-archived"}>
                             Auto-archived
                           </Match>
-                          <Match when={entry.action == "escalated"}>
+                          <Match when={entry().action == "escalated"}>
                             Escalated
                           </Match>
-                          <Match when={entry.action == "de-escalated"}>
+                          <Match when={entry().action == "de-escalated"}>
                             De-escalated
                           </Match>
-                          <Match when={entry.action == "comment"}>
+                          <Match when={entry().action == "comment"}>
                             Comment
                           </Match>
                         </Switch>
-                        <Show when={entry.username}>
+                        <Show when={entry().username}>
                           {" by "}
-                          <i>{entry.username}</i>
+                          <i>{entry().username}</i>
                         </Show>
-                        <Show when={!entry.username && entry.cause}>
-                          {` (${historyCauseLabel(entry.cause)})`}
+                        <Show when={!entry().username && entry().cause}>
+                          {` (${historyCauseLabel(entry().cause)})`}
                         </Show>
-                        <Show when={entry.action == "comment"}>
-                          <p class="m-0">{entry.comment}</p>
+                        <Show when={entry().action == "comment"}>
+                          <p class="m-0">{entry().comment}</p>
                         </Show>
                       </li>
                     </>
