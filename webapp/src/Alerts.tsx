@@ -9,6 +9,7 @@ import {
   createSignal,
   For,
   Match,
+  onCleanup,
   onFlush,
   onSettled,
   Show,
@@ -130,6 +131,7 @@ export function Alerts() {
   const [cursor, setCursor] = createSignal(0);
   const [isLoading, setIsLoading] = createSignal(false);
   const idleTimer = new IdleTimer(60000);
+  onCleanup(() => idleTimer.stop());
   const visibleEvents = createMemo(() => {
     const offset = getOffset();
     return eventStore.events.slice(offset, offset + getRowCount());
@@ -284,7 +286,6 @@ export function Alerts() {
     return () => {
       disposed = true;
       bindings();
-      idleTimer.stop();
       untrack(() => {
         if (savedTimeRange) {
           console.log("Restoring time range of " + savedTimeRange);
