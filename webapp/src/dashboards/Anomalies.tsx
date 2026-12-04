@@ -170,7 +170,9 @@ export function AnomaliesDashboard() {
 
     // Stat cards. Every anomaly event carries anomaly.type, so the
     // total comes from summing the type aggregation.
-    setStats(defaultStats());
+    setStats((s) => {
+      Object.assign(s, defaultStats());
+    });
     loadingTracker(setLoading, async () => {
       const request = {
         order: "desc" as const,
@@ -196,12 +198,12 @@ export function AnomaliesDashboard() {
           q: [...queryString, "event_type:anomaly"].join(" "),
         }),
       ]);
-      setStats({
-        anomalies: typeRows.rows.reduce((acc, row) => acc + row.count, 0),
-        events: eventRows.rows.length,
-        eventsCapped: eventRows.rows.length >= EVENT_LIMIT,
-        sources: sourceRows.rows.length,
-        sourcesCapped: sourceRows.rows.length >= SOURCE_LIMIT,
+      setStats((s) => {
+        s.anomalies = typeRows.rows.reduce((acc, row) => acc + row.count, 0);
+        s.events = eventRows.rows.length;
+        s.eventsCapped = eventRows.rows.length >= EVENT_LIMIT;
+        s.sources = sourceRows.rows.length;
+        s.sourcesCapped = sourceRows.rows.length >= SOURCE_LIMIT;
       });
     });
 
@@ -257,7 +259,9 @@ export function AnomaliesDashboard() {
 
     for (const loader of loaders) {
       if (loader.setter) {
-        loader.setter("loading", true);
+        loader.setter((s) => {
+          s.loading = true;
+        });
       }
 
       let q = [...queryString];
@@ -275,10 +279,16 @@ export function AnomaliesDashboard() {
       loadingTracker(setLoading, () => {
         return API.getSseAgg(request, signal, (data) => {
           if (data) {
-            loader.setter("rows", data.rows);
-            loader.setter("timestamp", dayjs(data.earliest_ts));
+            loader.setter((s) => {
+              s.rows = data.rows;
+            });
+            loader.setter((s) => {
+              s.timestamp = dayjs(data.earliest_ts);
+            });
           } else {
-            loader.setter("loading", false);
+            loader.setter((s) => {
+              s.loading = false;
+            });
           }
         });
       });

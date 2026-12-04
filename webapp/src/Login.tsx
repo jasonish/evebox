@@ -101,7 +101,9 @@ export const Login = () => {
                           class="form-control"
                           spellcheck="false"
                           onInput={(e) =>
-                            setLoginForm("username", e.currentTarget.value)
+                            setLoginForm((s) => {
+                              s.username = e.currentTarget.value;
+                            })
                           }
                           placeholder="Username..."
                         />
@@ -113,7 +115,9 @@ export const Login = () => {
                           type="password"
                           class="form-control"
                           onInput={(e) =>
-                            setLoginForm("password", e.currentTarget.value)
+                            setLoginForm((s) => {
+                              s.password = e.currentTarget.value;
+                            })
                           }
                           placeholder="Password..."
                         />

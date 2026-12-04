@@ -126,8 +126,12 @@ export function TlsDashboard() {
 
     // Stat cards, and the servers still negotiating legacy versions,
     // merged from one aggregation per legacy version seen.
-    setStats(defaultStats());
-    setLegacyServers("loading", true);
+    setStats((s) => {
+      Object.assign(s, defaultStats());
+    });
+    setLegacyServers((s) => {
+      s.loading = true;
+    });
     loadingTracker(setLoading, async () => {
       const request = {
         size: 100,
@@ -146,12 +150,12 @@ export function TlsDashboard() {
       const legacy = versionRows.rows.filter((row) =>
         LEGACY_VERSIONS.includes(row.key),
       );
-      setStats({
-        events: sumRows(events.rows),
-        legacy: sumRows(legacy),
-        names: names.rows.length,
-        clients: clients.rows.length,
-        servers: servers.rows.length,
+      setStats((s) => {
+        s.events = sumRows(events.rows);
+        s.legacy = sumRows(legacy);
+        s.names = names.rows.length;
+        s.clients = clients.rows.length;
+        s.servers = servers.rows.length;
       });
 
       const perVersion = await Promise.all(
@@ -163,9 +167,13 @@ export function TlsDashboard() {
           }),
         ),
       );
-      setLegacyServers("rows", mergeRows(perVersion));
+      setLegacyServers((s) => {
+        s.rows = mergeRows(perVersion);
+      });
     }).finally(() => {
-      setLegacyServers("loading", false);
+      setLegacyServers((s) => {
+        s.loading = false;
+      });
     });
   }
 

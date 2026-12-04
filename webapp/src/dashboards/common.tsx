@@ -101,7 +101,9 @@ export function runAggLoaders(
   setLoading: Setter<number>,
 ) {
   for (const loader of loaders) {
-    loader.setter("loading", true);
+    loader.setter((s) => {
+      s.loading = true;
+    });
     const q = [...queryString, loader.q].filter((q) => q);
     const request = {
       time_range: timeRange,
@@ -112,10 +114,16 @@ export function runAggLoaders(
     loadingTracker(setLoading, () => {
       return API.getSseAgg(request, signal, (data) => {
         if (data) {
-          loader.setter("rows", data.rows);
-          loader.setter("timestamp", dayjs(data.earliest_ts));
+          loader.setter((s) => {
+            s.rows = data.rows;
+          });
+          loader.setter((s) => {
+            s.timestamp = dayjs(data.earliest_ts);
+          });
         } else {
-          loader.setter("loading", false);
+          loader.setter((s) => {
+            s.loading = false;
+          });
         }
       });
     });

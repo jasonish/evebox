@@ -150,7 +150,9 @@ export function Overview() {
 
     // Stat cards. The event type aggregation provides the total, the
     // alert count, and the distinct types seen.
-    setStats(defaultStats());
+    setStats((s) => {
+      Object.assign(s, defaultStats());
+    });
     loadingTracker(setLoading, async () => {
       const request = {
         order: "desc" as const,
@@ -161,12 +163,12 @@ export function Overview() {
         fetchAgg({ ...request, size: 100, field: "event_type" }),
         fetchAgg({ ...request, size: SENSOR_LIMIT, field: "host" }),
       ]);
-      setStats({
-        events: types.rows.reduce((acc, row) => acc + row.count, 0),
-        alerts: types.rows.find((row) => row.key === "alert")?.count || 0,
-        eventTypes: types.rows.length,
-        sensors: sensors.rows.length,
-        sensorsCapped: sensors.rows.length >= SENSOR_LIMIT,
+      setStats((s) => {
+        s.events = types.rows.reduce((acc, row) => acc + row.count, 0);
+        s.alerts = types.rows.find((row) => row.key === "alert")?.count || 0;
+        s.eventTypes = types.rows.length;
+        s.sensors = sensors.rows.length;
+        s.sensorsCapped = sensors.rows.length >= SENSOR_LIMIT;
       });
     });
 
@@ -179,15 +181,23 @@ export function Overview() {
         q: q + " event_type:alert",
       };
 
-      setTopAlerts("loading", true);
+      setTopAlerts((s) => {
+        s.loading = true;
+      });
 
       return API.getSseAgg(request, signal, (data) => {
         if (data === null) {
-          setTopAlerts("loading", false);
+          setTopAlerts((s) => {
+            s.loading = false;
+          });
         } else {
           const timestamp = dayjs(data.earliest_ts);
-          setTopAlerts("timestamp", timestamp);
-          setTopAlerts("rows", data.rows);
+          setTopAlerts((s) => {
+            s.timestamp = timestamp;
+          });
+          setTopAlerts((s) => {
+            s.rows = data.rows;
+          });
         }
       });
     });
@@ -201,14 +211,22 @@ export function Overview() {
         q: q + " event_type:dns dns.type:query",
       };
 
-      setTopDnsRequests("loading", true);
+      setTopDnsRequests((s) => {
+        s.loading = true;
+      });
 
       return API.getSseAgg(request, signal, (data) => {
         if (data === null) {
-          setTopDnsRequests("loading", false);
+          setTopDnsRequests((s) => {
+            s.loading = false;
+          });
         } else {
-          setTopDnsRequests("timestamp", dayjs(data.earliest_ts));
-          setTopDnsRequests("rows", data.rows);
+          setTopDnsRequests((s) => {
+            s.timestamp = dayjs(data.earliest_ts);
+          });
+          setTopDnsRequests((s) => {
+            s.rows = data.rows;
+          });
         }
       });
     });
@@ -224,14 +242,20 @@ export function Overview() {
         q: q + " event_type:flow",
       };
 
-      setProtocols("loading", true);
-      setProtocols("data", []);
+      setProtocols((s) => {
+        s.loading = true;
+      });
+      setProtocols((s) => {
+        s.data = [];
+      });
 
       return API.getSseAgg(request, signal, (data) => {
         if (data) {
           if (protocols.data.length == 0) {
             console.log("SSE request for flow protos: first response");
-            setProtocols("data", data.rows);
+            setProtocols((s) => {
+              s.data = data.rows;
+            });
           } else {
             console.log("SSE request for flow protos: subsequent response");
             let labels = data.rows.map((e: any) => e.key);
@@ -248,7 +272,9 @@ export function Overview() {
             chart.update();
           }
         } else {
-          setProtocols("loading", false);
+          setProtocols((s) => {
+            s.loading = false;
+          });
         }
       });
     });
@@ -262,14 +288,22 @@ export function Overview() {
         q: q + " event_type:tls",
       };
 
-      setTopTlsSni("loading", true);
+      setTopTlsSni((s) => {
+        s.loading = true;
+      });
 
       return API.getSseAgg(request, signal, (data) => {
         if (data) {
-          setTopTlsSni("timestamp", dayjs(data.earliest_ts));
-          setTopTlsSni("rows", data.rows);
+          setTopTlsSni((s) => {
+            s.timestamp = dayjs(data.earliest_ts);
+          });
+          setTopTlsSni((s) => {
+            s.rows = data.rows;
+          });
         } else {
-          setTopTlsSni("loading", false);
+          setTopTlsSni((s) => {
+            s.loading = false;
+          });
         }
       });
     });
@@ -282,14 +316,22 @@ export function Overview() {
         time_range: TIME_RANGE(),
         q: q + " event_type:quic",
       };
-      setTopQuicSni("loading", true);
+      setTopQuicSni((s) => {
+        s.loading = true;
+      });
 
       return API.getSseAgg(request, signal, (data) => {
         if (data) {
-          setTopQuicSni("timestamp", dayjs(data.earliest_ts));
-          setTopQuicSni("rows", data.rows);
+          setTopQuicSni((s) => {
+            s.timestamp = dayjs(data.earliest_ts);
+          });
+          setTopQuicSni((s) => {
+            s.rows = data.rows;
+          });
         } else {
-          setTopQuicSni("loading", false);
+          setTopQuicSni((s) => {
+            s.loading = false;
+          });
         }
       });
     });
@@ -302,14 +344,22 @@ export function Overview() {
         time_range: TIME_RANGE(),
         q: q + " event_type:flow",
       };
-      setTopSourceIp("loading", true);
+      setTopSourceIp((s) => {
+        s.loading = true;
+      });
 
       return API.getSseAgg(request, signal, (data) => {
         if (data) {
-          setTopSourceIp("timestamp", dayjs(data.earliest_ts));
-          setTopSourceIp("rows", data.rows);
+          setTopSourceIp((s) => {
+            s.timestamp = dayjs(data.earliest_ts);
+          });
+          setTopSourceIp((s) => {
+            s.rows = data.rows;
+          });
         } else {
-          setTopSourceIp("loading", false);
+          setTopSourceIp((s) => {
+            s.loading = false;
+          });
         }
       });
     });
@@ -322,14 +372,22 @@ export function Overview() {
         time_range: TIME_RANGE(),
         q: q + " event_type:flow",
       };
-      setTopDestIp("loading", true);
+      setTopDestIp((s) => {
+        s.loading = true;
+      });
 
       return API.getSseAgg(request, signal, (data) => {
         if (data) {
-          setTopDestIp("timestamp", dayjs(data.earliest_ts));
-          setTopDestIp("rows", data.rows);
+          setTopDestIp((s) => {
+            s.timestamp = dayjs(data.earliest_ts);
+          });
+          setTopDestIp((s) => {
+            s.rows = data.rows;
+          });
         } else {
-          setTopDestIp("loading", false);
+          setTopDestIp((s) => {
+            s.loading = false;
+          });
         }
       });
     });
@@ -342,14 +400,22 @@ export function Overview() {
         time_range: TIME_RANGE(),
         q: q + " event_type:flow",
       };
-      setTopSourcePort("loading", true);
+      setTopSourcePort((s) => {
+        s.loading = true;
+      });
 
       return API.getSseAgg(request, signal, (data) => {
         if (data) {
-          setTopSourcePort("timestamp", dayjs(data.earliest_ts));
-          setTopSourcePort("rows", data.rows);
+          setTopSourcePort((s) => {
+            s.timestamp = dayjs(data.earliest_ts);
+          });
+          setTopSourcePort((s) => {
+            s.rows = data.rows;
+          });
         } else {
-          setTopSourcePort("loading", false);
+          setTopSourcePort((s) => {
+            s.loading = false;
+          });
         }
       });
     });
@@ -362,14 +428,22 @@ export function Overview() {
         time_range: TIME_RANGE(),
         q: q + " event_type:flow",
       };
-      setTopDestPort("loading", true);
+      setTopDestPort((s) => {
+        s.loading = true;
+      });
 
       return API.getSseAgg(request, signal, (data) => {
         if (data) {
-          setTopDestPort("timestamp", dayjs(data.earliest_ts));
-          setTopDestPort("rows", data.rows);
+          setTopDestPort((s) => {
+            s.timestamp = dayjs(data.earliest_ts);
+          });
+          setTopDestPort((s) => {
+            s.rows = data.rows;
+          });
         } else {
-          setTopDestPort("loading", false);
+          setTopDestPort((s) => {
+            s.loading = false;
+          });
         }
       });
     });

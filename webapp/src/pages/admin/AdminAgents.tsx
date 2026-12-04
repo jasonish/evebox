@@ -282,7 +282,9 @@ export function AdminAgents() {
     // Seed the editor on its first successful load. Saves adopt their
     // payload via mutate instead of fetching over in-progress edits.
     if (info.value === undefined) {
-      setLocalRouting(JSON.parse(JSON.stringify(table)));
+      setLocalRouting((s) => {
+        Object.assign(s, JSON.parse(JSON.stringify(table)));
+      });
     }
     return table;
   });
@@ -346,19 +348,20 @@ export function AdminAgents() {
   });
 
   const addRule = () => {
-    setLocalRouting("rules", localRouting.rules.length, {
-      sensor: "",
-      source: "",
+    setLocalRouting((s) => {
+      s.rules[localRouting.rules.length] = {
+        sensor: "",
+        source: "",
+      };
     });
   };
 
   const removeRule = (index: number) => {
-    setLocalRouting(
-      "rules",
-      localRouting.rules
+    setLocalRouting((s) => {
+      s.rules = localRouting.rules
         .filter((_rule, i) => i !== index)
-        .map((rule) => ({ ...rule })),
-    );
+        .map((rule) => ({ ...rule }));
+    });
   };
 
   const moveRule = (index: number, direction: -1 | 1) => {
@@ -368,7 +371,9 @@ export function AdminAgents() {
     }
     const rules = localRouting.rules.map((rule) => ({ ...rule }));
     [rules[index], rules[target]] = [rules[target], rules[index]];
-    setLocalRouting("rules", rules);
+    setLocalRouting((s) => {
+      s.rules = rules;
+    });
   };
 
   const saveRouting = async () => {
@@ -397,7 +402,9 @@ export function AdminAgents() {
       // save.
       routing.mutate(payload);
       if (JSON.stringify(localRouting) === atSave) {
-        setLocalRouting(JSON.parse(JSON.stringify(payload)));
+        setLocalRouting((s) => {
+          Object.assign(s, JSON.parse(JSON.stringify(payload)));
+        });
       }
     } catch (e: any) {
       setRoutingEditError(
@@ -410,7 +417,9 @@ export function AdminAgents() {
     setRoutingEditError(null);
     const table = routing.data();
     if (table) {
-      setLocalRouting(JSON.parse(JSON.stringify(table)));
+      setLocalRouting((s) => {
+        Object.assign(s, JSON.parse(JSON.stringify(table)));
+      });
     }
   };
 
@@ -860,12 +869,9 @@ export function AdminAgents() {
                               title={SENSOR_TOOLTIP}
                               value={rule.sensor}
                               onInput={(e) =>
-                                setLocalRouting(
-                                  "rules",
-                                  index(),
-                                  "sensor",
-                                  e.target.value,
-                                )
+                                setLocalRouting((s) => {
+                                  s.rules[index()].sensor = e.target.value;
+                                })
                               }
                             />
                           </td>
@@ -877,12 +883,10 @@ export function AdminAgents() {
                             <select
                               class="form-select form-select-sm"
                               onChange={(e) =>
-                                setLocalRouting(
-                                  "rules",
-                                  index(),
-                                  "source",
-                                  e.currentTarget.value,
-                                )
+                                setLocalRouting((s) => {
+                                  s.rules[index()].source =
+                                    e.currentTarget.value;
+                                })
                               }
                             >
                               <option
@@ -964,12 +968,12 @@ export function AdminAgents() {
                 <select
                   class="form-select form-select-sm w-auto"
                   onChange={(e) =>
-                    setLocalRouting(
-                      "default",
-                      e.currentTarget.value === ""
-                        ? null
-                        : e.currentTarget.value,
-                    )
+                    setLocalRouting((s) => {
+                      s.default =
+                        e.currentTarget.value === ""
+                          ? null
+                          : e.currentTarget.value;
+                    })
                   }
                 >
                   <option value="" selected={localRouting.default == null}>

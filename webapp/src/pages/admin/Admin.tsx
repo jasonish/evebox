@@ -123,19 +123,25 @@ export function Admin() {
 
   createEffect(autoArchiveSettings.data, (settings) => {
     if (settings) {
-      setLocalAutoArchiveSettings(settings);
+      setLocalAutoArchiveSettings((s) => {
+        Object.assign(s, settings);
+      });
     }
   });
 
   createEffect(retentionSettings.data, (settings) => {
     if (settings) {
-      setLocalRetentionSettings(settings);
+      setLocalRetentionSettings((s) => {
+        Object.assign(s, settings);
+      });
     }
   });
 
   createEffect(retentionSizeSettings.data, (settings) => {
     if (settings) {
-      setLocalRetentionSizeSettings(settings);
+      setLocalRetentionSizeSettings((s) => {
+        Object.assign(s, settings);
+      });
     }
   });
 
@@ -208,8 +214,8 @@ export function Admin() {
                       role="switch"
                       checked={localAutoArchiveSettings.enabled}
                       onChange={(e) => {
-                        setLocalAutoArchiveSettings({
-                          enabled: e.target.checked,
+                        setLocalAutoArchiveSettings((s) => {
+                          s.enabled = e.target.checked;
                         });
                       }}
                     />
@@ -225,10 +231,14 @@ export function Admin() {
                       class="form-control"
                       value={localAutoArchiveSettings.value}
                       onInput={(e) => {
-                        setLocalAutoArchiveSettings("value", +e.target.value);
+                        setLocalAutoArchiveSettings((s) => {
+                          s.value = +e.target.value;
+                        });
                       }}
                       onChange={(e) => {
-                        setLocalAutoArchiveSettings("value", +e.target.value);
+                        setLocalAutoArchiveSettings((s) => {
+                          s.value = +e.target.value;
+                        });
                       }}
                     />
                     <span class="input-group-text">Days</span>
@@ -240,7 +250,9 @@ export function Admin() {
                       reloadFailed={autoArchiveSettings.error() !== undefined}
                       onSave={saveAutoArchiveSettings}
                       onReset={() =>
-                        setLocalAutoArchiveSettings(autoArchiveSettings.data()!)
+                        setLocalAutoArchiveSettings((s) => {
+                          Object.assign(s, autoArchiveSettings.data()!);
+                        })
                       }
                     />
                   </Show>
@@ -284,8 +296,8 @@ export function Admin() {
                       role="switch"
                       checked={localRetentionSettings.enabled}
                       onChange={(e) => {
-                        setLocalRetentionSettings({
-                          enabled: e.target.checked,
+                        setLocalRetentionSettings((s) => {
+                          s.enabled = e.target.checked;
                         });
                       }}
                     />
@@ -308,10 +320,14 @@ export function Admin() {
                       class="form-control"
                       value={localRetentionSettings.value}
                       onInput={(e) => {
-                        setLocalRetentionSettings("value", +e.target.value);
+                        setLocalRetentionSettings((s) => {
+                          s.value = +e.target.value;
+                        });
                       }}
                       onChange={(e) => {
-                        setLocalRetentionSettings("value", +e.target.value);
+                        setLocalRetentionSettings((s) => {
+                          s.value = +e.target.value;
+                        });
                       }}
                     />
                     <span class="input-group-text">Days</span>
@@ -323,7 +339,9 @@ export function Admin() {
                       reloadFailed={retentionSettings.error() !== undefined}
                       onSave={saveRetentionSettings}
                       onReset={() =>
-                        setLocalRetentionSettings(retentionSettings.data()!)
+                        setLocalRetentionSettings((s) => {
+                          Object.assign(s, retentionSettings.data()!);
+                        })
                       }
                     />
                   </Show>
@@ -355,8 +373,8 @@ export function Admin() {
                         role="switch"
                         checked={localRetentionSizeSettings.enabled}
                         onChange={(e) => {
-                          setLocalRetentionSizeSettings({
-                            enabled: e.target.checked,
+                          setLocalRetentionSizeSettings((s) => {
+                            s.enabled = e.target.checked;
                           });
                         }}
                       />
@@ -372,16 +390,14 @@ export function Admin() {
                         class="form-control"
                         value={localRetentionSizeSettings.value}
                         onInput={(e) => {
-                          setLocalRetentionSizeSettings(
-                            "value",
-                            +e.target.value,
-                          );
+                          setLocalRetentionSizeSettings((s) => {
+                            s.value = +e.target.value;
+                          });
                         }}
                         onChange={(e) => {
-                          setLocalRetentionSizeSettings(
-                            "value",
-                            +e.target.value,
-                          );
+                          setLocalRetentionSizeSettings((s) => {
+                            s.value = +e.target.value;
+                          });
                         }}
                       />
                       <span class="input-group-text">Gigabytes</span>
@@ -395,9 +411,9 @@ export function Admin() {
                         }
                         onSave={saveRetentionSizeSettings}
                         onReset={() =>
-                          setLocalRetentionSizeSettings(
-                            retentionSizeSettings.data()!,
-                          )
+                          setLocalRetentionSizeSettings((s) => {
+                            Object.assign(s, retentionSizeSettings.data()!);
+                          })
                         }
                       />
                     </Show>

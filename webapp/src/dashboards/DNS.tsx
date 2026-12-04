@@ -223,7 +223,9 @@ export function DnsDashboard() {
     // the counts, and the distinct servers seen come from a dest_ip
     // aggregation over query events, exact as long as the row limit is
     // not hit.
-    setStats(defaultStats());
+    setStats((s) => {
+      Object.assign(s, defaultStats());
+    });
     loadingTracker(setLoading, async () => {
       const request = {
         size: 100,
@@ -260,15 +262,15 @@ export function DnsDashboard() {
           .reduce((acc, row) => acc + row.count, 0);
       const rcodeCount = (name: string) =>
         rcodes.rows.find((row) => row.key === name)?.count || 0;
-      setStats({
-        queries: typeCount(["query", "request"]),
-        responses: typeCount(["answer", "response"]),
-        nxdomain: rcodeCount("NXDOMAIN"),
-        servfail: rcodeCount("SERVFAIL"),
-        clients: clients.rows.length,
-        clientsCapped: clients.rows.length >= CLIENT_LIMIT,
-        servers: servers.rows.length,
-        serversCapped: servers.rows.length >= SERVER_LIMIT,
+      setStats((s) => {
+        s.queries = typeCount(["query", "request"]);
+        s.responses = typeCount(["answer", "response"]);
+        s.nxdomain = rcodeCount("NXDOMAIN");
+        s.servfail = rcodeCount("SERVFAIL");
+        s.clients = clients.rows.length;
+        s.clientsCapped = clients.rows.length >= CLIENT_LIMIT;
+        s.servers = servers.rows.length;
+        s.serversCapped = servers.rows.length >= SERVER_LIMIT;
       });
     });
 
@@ -276,7 +278,9 @@ export function DnsDashboard() {
     // tuple, the client as the source, while v3 logs the packet tuple,
     // the server as the source. The server side of a response sits on
     // port 53, so take the client from the other side and merge.
-    setNxdomainClients("loading", true);
+    setNxdomainClients((s) => {
+      s.loading = true;
+    });
     loadingTracker(setLoading, async () => {
       const nxdomain = "event_type:dns dns.type:answer dns.rcode:NXDOMAIN";
       const request = {
@@ -304,14 +308,20 @@ export function DnsDashboard() {
         .map(([key, count]) => ({ key, count }))
         .sort((a, b) => b.count - a.count)
         .slice(0, 10);
-      setNxdomainClients("rows", rows);
+      setNxdomainClients((s) => {
+        s.rows = rows;
+      });
     }).finally(() => {
-      setNxdomainClients("loading", false);
+      setNxdomainClients((s) => {
+        s.loading = false;
+      });
     });
 
     for (const loader of loaders) {
       if (loader.setter) {
-        loader.setter("loading", true);
+        loader.setter((s) => {
+          s.loading = true;
+        });
       }
 
       let q = [...queryString];
@@ -329,10 +339,16 @@ export function DnsDashboard() {
       loadingTracker(setLoading, () => {
         return API.getSseAgg(request, signal, (data) => {
           if (data) {
-            loader.setter("rows", data.rows);
-            loader.setter("timestamp", dayjs(data.earliest_ts));
+            loader.setter((s) => {
+              s.rows = data.rows;
+            });
+            loader.setter((s) => {
+              s.timestamp = dayjs(data.earliest_ts);
+            });
           } else {
-            loader.setter("loading", false);
+            loader.setter((s) => {
+              s.loading = false;
+            });
           }
         });
       });

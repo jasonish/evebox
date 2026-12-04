@@ -202,7 +202,9 @@ export function AlertsDashboard() {
     });
 
     // Stat cards: alert counts by severity and distinct signatures.
-    setStats(defaultStats());
+    setStats((s) => {
+      Object.assign(s, defaultStats());
+    });
     loadingTracker(setLoading, async () => {
       const request = {
         order: "desc" as const,
@@ -224,13 +226,13 @@ export function AlertsDashboard() {
       ]);
       const severityCount = (severity: string) =>
         severities.rows.find((row) => String(row.key) === severity)?.count || 0;
-      setStats({
-        alerts: severities.rows.reduce((acc, row) => acc + row.count, 0),
-        high: severityCount("1"),
-        medium: severityCount("2"),
-        low: severityCount("3"),
-        signatures: signatures.rows.length,
-        signaturesCapped: signatures.rows.length >= SIGNATURE_LIMIT,
+      setStats((s) => {
+        s.alerts = severities.rows.reduce((acc, row) => acc + row.count, 0);
+        s.high = severityCount("1");
+        s.medium = severityCount("2");
+        s.low = severityCount("3");
+        s.signatures = signatures.rows.length;
+        s.signaturesCapped = signatures.rows.length >= SIGNATURE_LIMIT;
       });
     });
 
@@ -328,7 +330,9 @@ export function AlertsDashboard() {
 
     for (const loader of loaders) {
       if (loader.setter) {
-        loader.setter("loading", true);
+        loader.setter((s) => {
+          s.loading = true;
+        });
       }
 
       let q = [...queryString];
@@ -346,10 +350,16 @@ export function AlertsDashboard() {
       loadingTracker(setLoading, () => {
         return API.getSseAgg(request, signal, (data) => {
           if (data) {
-            loader.setter("rows", data.rows);
-            loader.setter("timestamp", dayjs(data.earliest_ts));
+            loader.setter((s) => {
+              s.rows = data.rows;
+            });
+            loader.setter((s) => {
+              s.timestamp = dayjs(data.earliest_ts);
+            });
           } else {
-            loader.setter("loading", false);
+            loader.setter((s) => {
+              s.loading = false;
+            });
           }
         });
       });

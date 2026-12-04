@@ -33,15 +33,15 @@ const [eventStore, setEventStore] = createStore(initialState());
 export { eventStore };
 
 export function resetEventStore() {
-  setEventStore(initialState());
+  setEventStore(() => initialState());
 }
 
 // Replace the fetched rows (or invalidate the list), leaving the return position alone.
 export function loadEvents(events: EventWrapper[]) {
-  setEventStore({
-    events: events.map((event, rowKey) => ({ ...event, rowKey })),
-    selected: {},
-    active: null,
+  setEventStore((s) => {
+    s.events = events.map((event, rowKey) => ({ ...event, rowKey }));
+    s.selected = {};
+    s.active = null;
   });
 }
 
@@ -53,7 +53,10 @@ export function updateEventList(events: AlertRow[]) {
       selected[rowKey] = true;
     }
   }
-  setEventStore({ events, selected });
+  setEventStore((s) => {
+    s.events = events;
+    s.selected = selected;
+  });
 }
 
 export function setActiveEvent(
@@ -62,19 +65,24 @@ export function setActiveEvent(
   viewOffset: number,
   cursor: number,
 ) {
-  setEventStore({ active, viewPath, viewOffset, cursor });
+  setEventStore((s) => {
+    s.active = active;
+    s.viewPath = viewPath;
+    s.viewOffset = viewOffset;
+    s.cursor = cursor;
+  });
 }
 
 export function setSelected(events: AlertRow[], selected: boolean) {
-  const next = { ...eventStore.selected };
-  for (const { rowKey } of events) {
-    if (selected) {
-      next[rowKey] = true;
-    } else {
-      delete next[rowKey];
+  setEventStore((s) => {
+    for (const { rowKey } of events) {
+      if (selected) {
+        s.selected[rowKey] = true;
+      } else {
+        delete s.selected[rowKey];
+      }
     }
-  }
-  setEventStore({ selected: next });
+  });
 }
 
 export function toggleEventSelected(event: AlertRow) {
@@ -90,35 +98,22 @@ export function markEventsArchived(events: EventWrapper[]) {
       additions.push({
         index: eventStore.events.findIndex((row) => row === event),
         isActive: event === active,
-        tagIndex: tags?.length,
       });
     }
   }
 
   // An open detail view can be reading the same reactive tags array.
   // Append within the store instead of replacing that array.
-  for (const { index, isActive, tagIndex } of additions) {
-    if (index >= 0) {
-      if (tagIndex === undefined) {
-        setEventStore("events", index, "_source", "tags", [Tag.Archived]);
-      } else {
-        setEventStore(
-          "events",
-          index,
-          "_source",
-          "tags",
-          tagIndex,
-          Tag.Archived,
-        );
-      }
-    } else if (isActive) {
-      if (tagIndex === undefined) {
-        setEventStore("active", "_source", "tags", [Tag.Archived]);
-      } else {
-        setEventStore("active", "_source", "tags", tagIndex, Tag.Archived);
+  setEventStore((s) => {
+    for (const { index, isActive } of additions) {
+      const row = index >= 0 ? s.events[index] : isActive ? s.active : null;
+      if (row?._source.tags) {
+        row._source.tags.push(Tag.Archived);
+      } else if (row) {
+        row._source.tags = [Tag.Archived];
       }
     }
-  }
+  });
 }
 
 export function setEventEscalations(
@@ -145,23 +140,16 @@ export function setEventEscalations(
       detachedActiveCount = count;
     }
   }
-  setEventStore("events", tagIndexes, "_source", "tags", (tags) => [
-    ...(tags ?? []),
-    Tag.Escalated,
-  ]);
-  setEventStore(
-    "events",
-    [...counts.keys()],
-    "_metadata",
-    "escalated_count",
-    (count, [, , index]) => counts.get(index) ?? count,
-  );
-  if (detachedActiveCount !== undefined) {
-    setEventStore(
-      "active",
-      "_metadata",
-      "escalated_count",
-      detachedActiveCount,
-    );
-  }
+  setEventStore((s) => {
+    for (const index of tagIndexes) {
+      const source = s.events[index]._source;
+      source.tags = [...(source.tags ?? []), Tag.Escalated];
+    }
+    for (const [index, count] of counts) {
+      s.events[index]._metadata!.escalated_count = count;
+    }
+    if (detachedActiveCount !== undefined) {
+      s.active!._metadata!.escalated_count = detachedActiveCount;
+    }
+  });
 }

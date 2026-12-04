@@ -475,14 +475,22 @@ export function Address() {
       let request = { time_range: timeRange, ...loader.request };
       request.q = request.q?.replace("{{address}}", params.address);
 
-      loader.setter("loading", true);
+      loader.setter((s) => {
+        s.loading = true;
+      });
 
       API.getSseAgg(request, signal, (data) => {
         if (data) {
-          loader.setter("timestamp", dayjs(data.earliest_ts));
-          loader.setter("rows", data.rows);
+          loader.setter((s) => {
+            s.timestamp = dayjs(data.earliest_ts);
+          });
+          loader.setter((s) => {
+            s.rows = data.rows;
+          });
         } else {
-          loader.setter("loading", false);
+          loader.setter((s) => {
+            s.loading = false;
+          });
           setLoading((n) => n - 1);
         }
       });

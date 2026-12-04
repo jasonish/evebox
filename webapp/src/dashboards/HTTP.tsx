@@ -166,8 +166,12 @@ export function HttpDashboard() {
 
     // Stat cards, and the hosts serving executables, merged from one
     // aggregation per executable content type seen.
-    setStats(defaultStats());
-    setExeHosts("loading", true);
+    setStats((s) => {
+      Object.assign(s, defaultStats());
+    });
+    setExeHosts((s) => {
+      s.loading = true;
+    });
     loadingTracker(setLoading, async () => {
       const request = {
         size: 100,
@@ -185,15 +189,15 @@ export function HttpDashboard() {
           fetchAgg({ ...distinct, field: "src_ip" }),
           fetchAgg({ ...distinct, field: "dest_ip" }),
         ]);
-      setStats({
-        requests: sumRows(requests.rows),
-        errors:
+      setStats((s) => {
+        s.requests = sumRows(requests.rows);
+        s.errors =
           statusRows.rows.length > 0
             ? sumRows(statusRows.rows.filter((row) => Number(row.key) >= 400))
-            : null,
-        hosts: hosts.rows.length,
-        clients: clients.rows.length,
-        servers: servers.rows.length,
+            : null;
+        s.hosts = hosts.rows.length;
+        s.clients = clients.rows.length;
+        s.servers = servers.rows.length;
       });
 
       const perType = await Promise.all(
@@ -207,9 +211,13 @@ export function HttpDashboard() {
             }),
           ),
       );
-      setExeHosts("rows", mergeRows(perType));
+      setExeHosts((s) => {
+        s.rows = mergeRows(perType);
+      });
     }).finally(() => {
-      setExeHosts("loading", false);
+      setExeHosts((s) => {
+        s.loading = false;
+      });
     });
   }
 

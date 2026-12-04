@@ -159,7 +159,9 @@ export function SshDashboard() {
     ];
     runAggLoaders(loaders, queryString, timeRange, signal, setLoading);
 
-    setStats(defaultStats());
+    setStats((s) => {
+      Object.assign(s, defaultStats());
+    });
     loadingTracker(setLoading, async () => {
       const request = {
         size: 100,
@@ -176,12 +178,12 @@ export function SshDashboard() {
           fetchAgg({ ...distinct, field: "dest_ip" }),
           fetchAgg({ ...distinct, field: "ssh.client.software_version" }),
         ]);
-      setStats({
-        sessions: sumRows(sessions.rows),
-        ssh1: sumRows(versions.rows.filter((row) => isSsh1(row.key))),
-        clients: clients.rows.length,
-        servers: servers.rows.length,
-        clientSoftware: clientSoftware.rows.length,
+      setStats((s) => {
+        s.sessions = sumRows(sessions.rows);
+        s.ssh1 = sumRows(versions.rows.filter((row) => isSsh1(row.key)));
+        s.clients = clients.rows.length;
+        s.servers = servers.rows.length;
+        s.clientSoftware = clientSoftware.rows.length;
       });
     });
   }
