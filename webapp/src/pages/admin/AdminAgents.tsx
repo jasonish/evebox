@@ -8,6 +8,7 @@ import {
   createSignal,
   onCleanup,
   createStore,
+  reconcile,
 } from "solid-js";
 import { API } from "../../api";
 import { parse_timestamp } from "../../datetime";
@@ -272,6 +273,11 @@ export function AdminAgents() {
     rules: [],
     default: null,
   });
+  const adoptRouting = (table: API.PcapRouting) => {
+    // Both rule fields are editable and can repeat, so reconcile by position.
+    const copy: API.PcapRouting = JSON.parse(JSON.stringify(table));
+    setLocalRouting(reconcile(copy, null));
+  };
 
   // The operator routing table: fetched once, retried on the poll
   // timer until it loads. A 404 means this build has no pcap routes,
@@ -282,9 +288,7 @@ export function AdminAgents() {
     // Seed the editor on its first successful load. Saves adopt their
     // payload via mutate instead of fetching over in-progress edits.
     if (info.value === undefined) {
-      setLocalRouting((s) => {
-        Object.assign(s, JSON.parse(JSON.stringify(table)));
-      });
+      adoptRouting(table);
     }
     return table;
   });
@@ -349,30 +353,22 @@ export function AdminAgents() {
 
   const addRule = () => {
     setLocalRouting((s) => {
-      s.rules[localRouting.rules.length] = {
-        sensor: "",
-        source: "",
-      };
+      s.rules.push({ sensor: "", source: "" });
     });
   };
 
   const removeRule = (index: number) => {
     setLocalRouting((s) => {
-      s.rules = localRouting.rules
-        .filter((_rule, i) => i !== index)
-        .map((rule) => ({ ...rule }));
+      s.rules.splice(index, 1);
     });
   };
 
   const moveRule = (index: number, direction: -1 | 1) => {
     const target = index + direction;
-    if (target < 0 || target >= localRouting.rules.length) {
-      return;
-    }
-    const rules = localRouting.rules.map((rule) => ({ ...rule }));
-    [rules[index], rules[target]] = [rules[target], rules[index]];
     setLocalRouting((s) => {
-      s.rules = rules;
+      if (target >= 0 && target < s.rules.length) {
+        [s.rules[index], s.rules[target]] = [s.rules[target], s.rules[index]];
+      }
     });
   };
 
@@ -402,9 +398,7 @@ export function AdminAgents() {
       // save.
       routing.mutate(payload);
       if (JSON.stringify(localRouting) === atSave) {
-        setLocalRouting((s) => {
-          Object.assign(s, JSON.parse(JSON.stringify(payload)));
-        });
+        adoptRouting(payload);
       }
     } catch (e: any) {
       setRoutingEditError(
@@ -417,9 +411,7 @@ export function AdminAgents() {
     setRoutingEditError(null);
     const table = routing.data();
     if (table) {
-      setLocalRouting((s) => {
-        Object.assign(s, JSON.parse(JSON.stringify(table)));
-      });
+      adoptRouting(table);
     }
   };
 
