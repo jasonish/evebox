@@ -7,14 +7,7 @@
 // raises the same alert thousands of times stays one row.
 
 import { useLocation, useNavigate } from "@solidjs/router";
-import {
-  createEffect,
-  createMemo,
-  createResource,
-  createSignal,
-  For,
-  Show,
-} from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { FlowEventsResponse, getFlowEvents } from "./api";
 import { RawSearchLink } from "./common/SearchLink";
@@ -24,6 +17,7 @@ import { AppProtoBadge, eventNameFromType } from "./Events";
 import { formatBytes, formatEventDescription } from "./formatters";
 import { BiCaretRightFill } from "./icons";
 import { EventWrapper } from "./types";
+import { createFetch } from "./ui/createFetch";
 
 // Rows shown before the listing is expanded.
 const COLLAPSED_ROWS = 10;
@@ -48,7 +42,10 @@ export function FlowEvents(props: { event: EventWrapper }) {
   const eventId = () =>
     props.event._source.flow_id != null ? String(props.event._id) : undefined;
 
-  const [flow] = createResource(eventId, async (id) => {
+  let requestedId: string | undefined;
+  const flow = createFetch(async () => {
+    const id = requestedId;
+    if (id === undefined) return undefined;
     try {
       return { id, ...(await getFlowEvents(id)) };
     } catch (err) {
@@ -57,12 +54,17 @@ export function FlowEvents(props: { event: EventWrapper }) {
     }
   });
 
+  createEffect(eventId, (id) => {
+    requestedId = id;
+    void flow.refetch();
+  });
+
   const flowQuery = () => `flow_id:${props.event._source.flow_id}`;
 
   // While a new event's flow loads, keep showing the previous one only if
   // it is the same flow, to avoid flicker when stepping through it.
   const response = createMemo(() => {
-    const r = flow.latest;
+    const r = flow.data();
     if (
       !r ||
       (r.id !== eventId() && r.flow_id !== String(props.event._source.flow_id))

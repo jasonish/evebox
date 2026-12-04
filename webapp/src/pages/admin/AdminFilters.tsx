@@ -1,36 +1,33 @@
 // SPDX-FileCopyrightText: (C) 2025 Jason Ish <jason@codemonkey.net>
 // SPDX-License-Identifier: MIT
 
-import {
-  For,
-  Show,
-  Suspense,
-  createEffect,
-  createResource,
-  createSignal,
-} from "solid-js";
+import { For, Show, createEffect, createSignal } from "solid-js";
 import { API } from "../../api";
+import { createFetch } from "../../ui/createFetch";
 import { AdminPageHeader } from "./AdminLayout";
 
 export function AdminFilters() {
   const [filters0, setFilters] = createSignal<any[]>([]);
-  const [filters, { refetch }] = createResource(API.fetchFilters);
+  const filters = createFetch(API.fetchFilters);
+  createEffect(filters.error, (error) => {
+    if (error) console.error("Failed to load auto-archive filters:", error);
+  });
   const [showRaw, setShowRaw] = createSignal(false);
   let filterRef: any = undefined;
 
-  createEffect(filters, (value) => {
-    setFilters(value);
+  createEffect(filters.data, (value) => {
+    setFilters(value ?? []);
   });
 
   const onFilterChange = () => {
     const filterString = filterRef?.value;
     if (!filterString) {
-      setFilters(filters);
+      setFilters(filters.data() ?? []);
       return;
     }
 
     setFilters(
-      filters().filter((a: any) => {
+      (filters.data() ?? []).filter((a: any) => {
         return JSON.stringify(a).indexOf(filterString) > -1;
       }),
     );
@@ -38,7 +35,7 @@ export function AdminFilters() {
 
   const deleteFilter = (id: number) => {
     API.deleteFilter(id).then(() => {
-      refetch();
+      filters.refetch();
     });
   };
 
@@ -67,7 +64,7 @@ export function AdminFilters() {
           />
         </div>
       </AdminPageHeader>
-      <Suspense>
+      <Show when={filters.data()}>
         <For each={filters0()}>
           {(filter) => {
             return (
@@ -129,7 +126,7 @@ export function AdminFilters() {
             );
           }}
         </For>
-      </Suspense>
+      </Show>
     </>
   );
 }

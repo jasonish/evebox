@@ -1,11 +1,12 @@
 // SPDX-FileCopyrightText: (C) 2025 Jason Ish <jason@codemonkey.net>
 // SPDX-License-Identifier: MIT
 
-import { For, Show, Suspense, createResource, createSignal } from "solid-js";
+import { For, Show, createEffect, createSignal } from "solid-js";
 import { API } from "../../api";
 import { addError, addNotification } from "../../Notifications";
 import { distributionName } from "../../config";
 import { formatBytes } from "../../formatters";
+import { createFetch } from "../../ui/createFetch";
 import { AdminPageHeader } from "./AdminLayout";
 
 interface IndexStats {
@@ -63,16 +64,19 @@ function groupByDate(indices: IndexStats[]): IndexGroup[] {
 }
 
 export function AdminElastic() {
-  const [indices, { refetch: refetchIndices }] = createResource(fetchIndices);
+  const indices = createFetch(fetchIndices);
+  createEffect(indices.error, (error) => {
+    if (error) console.error("Failed to load index details:", error);
+  });
   const [pendingDeleteDate, setPendingDeleteDate] = createSignal<string>();
 
-  const groups = () => groupByDate(indices() ?? []);
+  const groups = () => groupByDate(indices.data() ?? []);
 
   const deleteIndex = (name: string) => {
     API.doDelete(`api/admin/elastic/index/${name}`)
       .then(() => {
         addNotification(`Index ${name} has been deleted.`);
-        refetchIndices();
+        indices.refetch();
       })
       .catch((error: any) => {
         addError(`error: ${error}`);
@@ -93,7 +97,7 @@ export function AdminElastic() {
             names.length === 1 ? "index" : "indices"
           } for ${group.date}.`,
         );
-        refetchIndices();
+        indices.refetch();
       })
       .catch((error: any) => {
         addError(`error: ${error}`);
@@ -106,7 +110,7 @@ export function AdminElastic() {
         title={`${distributionName()} Index Management`}
         subtitle="Per-day event indices, document counts, and disk usage."
       />
-      <Suspense>
+      <Show when={indices.data()}>
         <table class="table table-striped app-index-management-table">
           <thead>
             <tr>
@@ -200,7 +204,7 @@ export function AdminElastic() {
             </For>
           </tbody>
         </table>
-      </Suspense>
+      </Show>
     </>
   );
 }

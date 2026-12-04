@@ -1,18 +1,12 @@
 // SPDX-FileCopyrightText: (C) 2023 Jason Ish <jason@codemonkey.net>
 // SPDX-License-Identifier: MIT
 
-import {
-  createEffect,
-  createResource,
-  createSignal,
-  Show,
-  Suspense,
-  createStore,
-} from "solid-js";
+import { createEffect, createSignal, Show, createStore } from "solid-js";
 import { useNavigate, useSearchParams } from "@solidjs/router";
 import { LoginOptions } from "./api";
 import * as API from "./api";
 import { SET_IS_AUTHENTICATED } from "./global";
+import { createFetch } from "./ui/createFetch";
 import "./ui/bootstrap";
 
 async function getLoginOptions(): Promise<LoginOptions> {
@@ -33,7 +27,10 @@ export const Login = () => {
   const [searchParams] = useSearchParams<{
     redirectTo?: string;
   }>();
-  const [loginOptions] = createResource(getLoginOptions);
+  const loginOptions = createFetch(getLoginOptions);
+  createEffect(loginOptions.error, (error) => {
+    if (error) console.error("Failed to load login options:", error);
+  });
   const navigate = useNavigate();
 
   const doLogin = async (e: any) => {
@@ -55,7 +52,7 @@ export const Login = () => {
   };
 
   createEffect(
-    () => [loginOptions(), searchParams.redirectTo] as const,
+    () => [loginOptions.data(), searchParams.redirectTo] as const,
     ([options, redirect]) => {
       if (options && !options.authentication.required) {
         const redirectTo = redirect || "/inbox";
@@ -91,50 +88,48 @@ export const Login = () => {
 
             <div class={"card"}>
               <div class={"card-body"}>
-                <Suspense>
-                  {loginOptions() && (
-                    <form onSubmit={doLogin}>
-                      <div>
-                        <label class="form-label">Username:</label>
-                        <input
-                          type="text"
-                          class="form-control"
-                          spellcheck="false"
-                          onInput={(e) =>
-                            setLoginForm((s) => {
-                              s.username = e.currentTarget.value;
-                            })
-                          }
-                          placeholder="Username..."
-                        />
-                      </div>
+                <Show when={!loginOptions.loading() && loginOptions.data()}>
+                  <form onSubmit={doLogin}>
+                    <div>
+                      <label class="form-label">Username:</label>
+                      <input
+                        type="text"
+                        class="form-control"
+                        spellcheck="false"
+                        onInput={(e) =>
+                          setLoginForm((s) => {
+                            s.username = e.currentTarget.value;
+                          })
+                        }
+                        placeholder="Username..."
+                      />
+                    </div>
 
-                      <div class="mt-3">
-                        <label class="form-label">Password:</label>
-                        <input
-                          type="password"
-                          class="form-control"
-                          onInput={(e) =>
-                            setLoginForm((s) => {
-                              s.password = e.currentTarget.value;
-                            })
-                          }
-                          placeholder="Password..."
-                        />
-                      </div>
+                    <div class="mt-3">
+                      <label class="form-label">Password:</label>
+                      <input
+                        type="password"
+                        class="form-control"
+                        onInput={(e) =>
+                          setLoginForm((s) => {
+                            s.password = e.currentTarget.value;
+                          })
+                        }
+                        placeholder="Password..."
+                      />
+                    </div>
 
-                      <div class="d-grid mt-3">
-                        <button
-                          type="submit"
-                          class="btn btn-primary"
-                          disabled={!isValid()}
-                        >
-                          Login
-                        </button>
-                      </div>
-                    </form>
-                  )}
-                </Suspense>
+                    <div class="d-grid mt-3">
+                      <button
+                        type="submit"
+                        class="btn btn-primary"
+                        disabled={!isValid()}
+                      >
+                        Login
+                      </button>
+                    </div>
+                  </form>
+                </Show>
               </div>
             </div>
           </div>

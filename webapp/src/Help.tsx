@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: (C) 2023 Jason Ish <jason@codemonkey.net>
 // SPDX-License-Identifier: MIT
 
-import { createSignal, For, Match, Show, Suspense, Switch } from "solid-js";
+import { createEffect, createSignal, For, Match, Show, Switch } from "solid-js";
 import { closeHelp, showHelp } from "./Top";
 import { Modal } from "./ui/Modal";
 import { Tab, Tabs } from "./ui/Tabs";
 
-import { createResource } from "solid-js";
+import { createFetch } from "./ui/createFetch";
 import { getUpdateManifest, getVersion, SERVER_REVISION } from "./api";
 import { compareVersions, isPrerelease } from "./version";
 import { GIT_REV } from "./gitrev";
@@ -237,11 +237,14 @@ type UpdateCheck = {
 };
 
 function About() {
-  const [version] = createResource(getVersion);
+  const version = createFetch(getVersion);
+  createEffect(version.error, (error) => {
+    if (error) console.error("Failed to load version info:", error);
+  });
   const [check, setCheck] = createSignal<UpdateCheck>({ status: "idle" });
 
   const checkForUpdates = async () => {
-    const current = version()?.version;
+    const current = version.data()?.version;
     if (!current) {
       return;
     }
@@ -268,10 +271,19 @@ function About() {
     <>
       <div style="padding: 12px">
         <p>
-          <Suspense fallback={<>Loading version info...</>}>
-            This is EveBox version {version()?.version} (Rev:{" "}
-            {version()?.revision}).
-          </Suspense>
+          <Show
+            when={!version.loading()}
+            fallback={<>Loading version info...</>}
+          >
+            <Show when={version.data()}>
+              {(info) => (
+                <>
+                  This is EveBox version {info().version} (Rev:{" "}
+                  {info().revision}).
+                </>
+              )}
+            </Show>
+          </Show>
         </p>
 
         <Show when={SERVER_REVISION() && SERVER_REVISION() != GIT_REV}>
@@ -286,7 +298,7 @@ function About() {
           <button
             type="button"
             class="btn btn-primary btn-sm"
-            disabled={check().status === "checking" || !version()?.version}
+            disabled={check().status === "checking" || !version.data()?.version}
             onClick={checkForUpdates}
           >
             <Show

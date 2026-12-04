@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: MIT
 
 import { useNavigate } from "@solidjs/router";
-import { Show, createResource, createSignal } from "solid-js";
+import { Show, createSignal } from "solid-js";
 import { API } from "../../api";
 import { serverConfig } from "../../config";
 import { formatBytes } from "../../formatters";
+import { createFetch } from "../../ui/createFetch";
 import { AdminPageHeader } from "./AdminLayout";
 
 export function AdminSqlite() {
@@ -28,7 +29,7 @@ function RedirectToAdmin() {
 }
 
 function SqliteDiagnostics() {
-  const [info, { refetch }] = createResource(API.getSqliteInfo);
+  const info = createFetch(API.getSqliteInfo);
 
   return (
     <>
@@ -38,21 +39,21 @@ function SqliteDiagnostics() {
       >
         <button
           class="btn btn-outline-secondary btn-sm"
-          disabled={info.loading}
-          onClick={() => refetch()}
+          disabled={info.loading()}
+          onClick={() => info.refetch()}
         >
           Refresh details
         </button>
       </AdminPageHeader>
       <Show
-        when={!info.error}
+        when={!info.error()}
         fallback={
           <p class="alert alert-danger" role="alert">
-            Could not load database details: {String(info.error)}
+            Could not load database details: {String(info.error())}
           </p>
         }
       >
-        <Show when={info()} fallback={<p>Loading database details…</p>}>
+        <Show when={info.data()} fallback={<p>Loading database details…</p>}>
           {(db) => (
             <>
               <dl class="row">

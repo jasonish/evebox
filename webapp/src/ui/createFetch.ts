@@ -21,7 +21,7 @@ export interface Fetch<T> {
 }
 
 // Fetch a value now and again on each refetch(), as plain signals: no
-// resource and no Suspense.
+// async boundary needed.
 //
 // The fetcher is given the current data as `info.value`. When fetches
 // overlap, only the one started last is applied. Signals the fetcher
