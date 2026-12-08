@@ -184,7 +184,11 @@ export function setEventEscalations(
   setEventStore((s) => {
     for (const index of tagIndexes) {
       const source = s.events[index]._source;
-      source.tags = [...(source.tags ?? []), Tag.Escalated];
+      if (source.tags) {
+        source.tags.push(Tag.Escalated);
+      } else {
+        source.tags = [Tag.Escalated];
+      }
     }
     for (const [index, count] of counts) {
       s.events[index]._metadata!.escalated_count = count;
