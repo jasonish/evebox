@@ -57,11 +57,18 @@ export function Tabs(props: {
   // The user's choice, used when `activeKey` is not given.
   const [selected, setSelected] = createSignal<string>();
 
-  const activeKey = () =>
-    props.activeKey ??
-    selected() ??
-    props.defaultActiveKey ??
-    tabs()[0]?.eventKey;
+  // A key that no tab has is skipped: the tabs can change under the
+  // user's choice, and one of them must stay active.
+  const activeKey = () => {
+    const keys = tabs().map((tab) => tab.eventKey);
+    return (
+      props.activeKey ??
+      [selected(), props.defaultActiveKey].find(
+        (key) => key !== undefined && keys.includes(key),
+      ) ??
+      keys[0]
+    );
+  };
   const isActive = (tab: TabProps) => activeKey() === tab.eventKey;
   const tabId = (key: string) => `${id}-tab-${key}`;
   const paneId = (key: string) => `${id}-pane-${key}`;
