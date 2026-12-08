@@ -437,6 +437,12 @@ export function Alerts() {
             loadEvents(events);
             logger.log(`Fetch ${events.length} events`);
           }
+          // The new page may end above the cursor's row.
+          const visible = Math.min(
+            getRowCount(),
+            Math.max(0, events.length - getOffset()),
+          );
+          setCursor((index) => Math.max(0, Math.min(index, visible - 1)));
         })
         .finally(() => {
           if (generation === refreshGeneration) setIsLoading(false);
@@ -591,7 +597,7 @@ export function Alerts() {
 
   function escalate(i: number): Promise<any> {
     const event = visibleEvents()[i];
-    return toggleEscalations([event])[0];
+    return event ? toggleEscalations([event])[0] : Promise.resolve();
   }
 
   function escalateSelected(): boolean {
@@ -637,7 +643,10 @@ export function Alerts() {
 
   function openEventAtCursor() {
     const index = cursor();
-    navigateToEvent(visibleEvents()[index], index);
+    const event = visibleEvents()[index];
+    if (event) {
+      navigateToEvent(event, index);
+    }
   }
 
   function blurInputs() {
