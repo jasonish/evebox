@@ -56,6 +56,43 @@ document.addEventListener(
 // document tree around it.
 document.addEventListener("hidden.bs.dropdown", (event) => {
   if (event.target instanceof Element) {
+    forgetDropdown(event.target);
     Dropdown.getInstance(event.target)?.dispose();
+  }
+});
+
+// A menu that is open when its toggle leaves the document never fires
+// that event: navigation removed the page under it, or a list dropped
+// its row. Watch the document while any menu is open, and close and
+// drop those whose toggle has gone.
+const openToggles = new Set<Element>();
+
+const removalObserver = new MutationObserver(() => {
+  for (const toggle of openToggles) {
+    // A toggle that was only moved is connected again by now.
+    if (!toggle.isConnected) {
+      forgetDropdown(toggle);
+      const dropdown = Dropdown.getInstance(toggle);
+      dropdown?.hide();
+      dropdown?.dispose();
+    }
+  }
+});
+
+function forgetDropdown(toggle: Element) {
+  if (openToggles.delete(toggle) && openToggles.size === 0) {
+    removalObserver.disconnect();
+  }
+}
+
+document.addEventListener("shown.bs.dropdown", (event) => {
+  if (event.target instanceof Element) {
+    if (openToggles.size === 0) {
+      removalObserver.observe(document.body, {
+        childList: true,
+        subtree: true,
+      });
+    }
+    openToggles.add(event.target);
   }
 });

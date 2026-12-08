@@ -10,7 +10,7 @@ import {
   onSettled,
   Show,
 } from "solid-js";
-import { Collapse, Dropdown } from "bootstrap";
+import { Collapse } from "bootstrap";
 
 import { tinykeys } from "tinykeys";
 import { BiGear, BiThreeDots } from "./icons";
@@ -58,13 +58,6 @@ export function Top(props: {
   let collapseElement!: HTMLDivElement;
   onCleanup(() => {
     if (!collapseElement) return;
-
-    // Navigation can remove an open dropdown without firing hidden.bs.dropdown.
-    for (const toggle of collapseElement.querySelectorAll(
-      '[data-bs-toggle="dropdown"]',
-    )) {
-      Dropdown.getInstance(toggle)?.dispose();
-    }
 
     const instance = Collapse.getInstance(collapseElement);
     if (!instance) return;
