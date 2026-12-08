@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: (C) 2026 Jason Ish <jason@codemonkey.net>
+// SPDX-License-Identifier: MIT
+
 import { defineConfig } from "oxlint";
 import solidV2 from "eslint-plugin-solid/configs/v2";
 
