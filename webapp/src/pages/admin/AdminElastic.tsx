@@ -114,6 +114,20 @@ export function AdminElastic() {
         title={`${distributionName()} Index Management`}
         subtitle="Per-day event indices, document counts, and disk usage."
       />
+      <Show when={indices.error()}>
+        <div class="alert alert-danger d-flex align-items-center" role="alert">
+          <span class="me-auto">
+            Could not load index details: {String(indices.error())}
+          </span>
+          <button
+            class="btn btn-outline-danger btn-sm"
+            disabled={indices.loading()}
+            onClick={() => indices.refetch()}
+          >
+            Retry
+          </button>
+        </div>
+      </Show>
       <Show when={!indices.error() && indices.data()}>
         <table class="table table-striped app-index-management-table">
           <thead>
