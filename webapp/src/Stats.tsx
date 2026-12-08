@@ -141,8 +141,12 @@ export function Stats(): JSX.Element {
     }
   }
 
+  // Bumped by Refresh, to move an unpinned window up to the present.
+  const [refreshCount, setRefreshCount] = createSignal(0);
+
   // Use createMemo for computed values that depend on reactive state
   const timeWindow = createMemo<{ min: string; max: string } | null>(() => {
+    refreshCount();
     const timeRangeSeconds = timeRangeAsSeconds();
     if (!timeRangeSeconds) return null;
 
@@ -254,9 +258,9 @@ export function Stats(): JSX.Element {
     return false;
   });
 
+  // Each refresh gives the effect above a new window to load.
   function refresh() {
-    const tw = timeWindow();
-    if (tw) loadData(searchParams.sensor, tw);
+    setRefreshCount((count) => count + 1);
   }
 
   function loadData(
