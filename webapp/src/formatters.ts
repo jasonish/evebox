@@ -218,7 +218,7 @@ export function formatEventDescription(event: Event): string {
         }
 
         if (dns.rcode && dns.rcode !== "NOERROR") {
-          parts.push(...["-", dns.rcode]);
+          parts.push("-", dns.rcode);
         }
         return parts.join(" ");
       }
@@ -754,7 +754,7 @@ export function formatAddress(addr: string) {
   if (!addr) {
     return "";
   }
-  return addr.replace(/(0000\:)+/, ":");
+  return addr.replace(/(0000:)+/, ":");
 }
 
 // Human readable byte size (1024-based), e.g. "1.5 KB". With `exact`

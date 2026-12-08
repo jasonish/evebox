@@ -459,7 +459,7 @@ export function Events() {
         </Show>
 
         <div class="row">
-          <div class={"col-md-6 col-sm-12 mt-2 me-auto"}></div>
+          <div class={"col-md-6 col-sm-12 mt-2 me-auto"} />
           <div class={"col-md-6 col-sm-12 mt-2"}>
             <div class={"float-end"}>
               <button
@@ -505,7 +505,7 @@ export function Events() {
                 <table class={"table table-sm table-hover app-event-table"}>
                   <thead>
                     <tr>
-                      <th class={"app-w-1"}></th>
+                      <th class={"app-w-1"} />
                       <th class={"app-col-timestamp"}>Timestamp</th>
                       <th class={"app-col-event-type"}>Type</th>
                       <th class={"app-col-address"}>Src/Dst</th>
@@ -529,6 +529,8 @@ export function Events() {
                             >
                               <td
                                 class={"app-w-1"}
+                                // !important is lost in a style object.
+                                // oxlint-disable-next-line solid/style-prop
                                 style={"min-width: 1.5em !important;"}
                               >
                                 <Show when={cursor() === i()}>
@@ -575,7 +577,7 @@ export function Events() {
                               </td>
                               <td
                                 class={"app-col-address"}
-                                style={"width: 0%;"}
+                                style={{ width: "0%" }}
                               >
                                 <Switch fallback={<>{event._source.host}</>}>
                                   <Match when={event._source.src_ip}>

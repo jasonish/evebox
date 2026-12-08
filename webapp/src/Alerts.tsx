@@ -817,9 +817,9 @@ export function Alerts() {
           </div>
         </Show>
         {/* For mobile detection. */}
-        <div style={"height: 0; width: 0"}>
-          <span class={"d-none d-sm-block"}></span>
-          <span id="small-only" class={"d-block d-sm-none"}></span>
+        <div style={{ height: "0", width: "0" }}>
+          <span class={"d-none d-sm-block"} />
+          <span id="small-only" class={"d-block d-sm-none"} />
         </div>
         <div class="row">
           <div class="col d-flex flex-wrap align-items-center gap-2">
@@ -918,11 +918,11 @@ export function Alerts() {
           <div class="app-fade-in">
             <table
               class={"table table-hover mt-2 app-event-table"}
-              style={"margin-bottom: 0;"}
+              style={{ "margin-bottom": "0" }}
             >
               <thead>
                 <tr>
-                  <th class={"app-w-1"}></th>
+                  <th class={"app-w-1"} />
                   <th class={"app-w-1"}>
                     <input
                       ref={toggleSelectAllRef}
@@ -934,7 +934,7 @@ export function Alerts() {
                       }}
                     />
                   </th>
-                  <th class={"app-w-1"}></th>
+                  <th class={"app-w-1"} />
                   <SortHeader
                     title={"#"}
                     key={"count"}
@@ -951,18 +951,18 @@ export function Alerts() {
                     class={"app-col-timestamp"}
                     onclick={updateSort}
                   />
-                  <th class="app-col-address" style={"cursor: pointer"}>
+                  <th class="app-col-address" style={{ cursor: "pointer" }}>
                     <span onClick={() => updateSort("source")}>
                       Src{" "}
                       <Show when={getSortBy() === "source"}>
-                        <SortCaret order={getSortOrder()}></SortCaret>
+                        <SortCaret order={getSortOrder()} />
                       </Show>
                     </span>
                     /{" "}
                     <span onClick={() => updateSort("dest")}>
                       Dst
                       <Show when={getSortBy() === "dest"}>
-                        <SortCaret order={getSortOrder()}></SortCaret>
+                        <SortCaret order={getSortOrder()} />
                       </Show>
                     </span>
                   </th>
@@ -973,7 +973,7 @@ export function Alerts() {
                     sortOrder={getSortOrder()}
                     onclick={updateSort}
                   />
-                  <th></th>
+                  <th />
                 </tr>
               </thead>
               <tbody>
@@ -1009,7 +1009,7 @@ export function Alerts() {
                                 eventStore.selected[event.rowKey] === true
                               }
                               class={"form-check-input"}
-                              style={"margin-top: 7px;"}
+                              style={{ "margin-top": "7px" }}
                               onChange={() => toggleSelected(i())}
                             />
                           </td>
@@ -1043,7 +1043,7 @@ export function Alerts() {
                           <td>
                             <div
                               class={"app-col-count"}
-                              style={"margin-top: 3px;"}
+                              style={{ "margin-top": "3px" }}
                             >
                               {event._metadata!.count}
                             </div>
@@ -1092,6 +1092,8 @@ export function Alerts() {
                             <div
                               class="btn-group btn-group float-end"
                               role="group"
+                              // !important is lost in a style object.
+                              // oxlint-disable-next-line solid/style-prop
                               style={"margin-top: 5px !important"}
                             >
                               <Show when={!eventIsArchived(event)}>
@@ -1112,9 +1114,11 @@ export function Alerts() {
                                 >
                                   <BiArchive />
                                   <BiStar
-                                    style={
-                                      "position: absolute; top: 5px; left: 18px;"
-                                    }
+                                    style={{
+                                      position: "absolute",
+                                      top: "5px",
+                                      left: "18px",
+                                    }}
                                   />
                                 </button>
                               </Show>
@@ -1125,7 +1129,7 @@ export function Alerts() {
                                 data-app-action-toggle
                                 data-bs-toggle="dropdown"
                                 aria-expanded="false"
-                              ></button>
+                              />
 
                               <ul class="dropdown-menu">
                                 <li>
@@ -1482,7 +1486,7 @@ function SortHeader(props: {
       <th
         class={props.class}
         onClick={() => props.onclick(props.key)}
-        style={"cursor: pointer;"}
+        style={{ cursor: "pointer" }}
       >
         {props.title}
         <Show when={props.sortBy === props.key}>

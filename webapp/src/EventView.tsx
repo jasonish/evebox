@@ -1123,7 +1123,7 @@ export function EventView() {
         <Show when={event()}>
           <div
             class={`mt-2 mb-2 alert ${bgClassForSeverity(event()!)}`}
-            style={"padding: 0.5em;"}
+            style={{ padding: "0.5em" }}
           >
             <div class={"row"}>
               <div class={"col col-auto me-auto fw-bold"}>
@@ -1190,7 +1190,7 @@ export function EventView() {
                             {(e) => (
                               <>
                                 <tr>
-                                  <td style={"min-width: 8em;"}>
+                                  <td style={{ "min-width": "8em" }}>
                                     <b>{e()[0]}</b>
                                   </td>
                                   <td>{e()[1]}</td>
@@ -1411,7 +1411,10 @@ export function EventView() {
                                     {(e) => (
                                       <>
                                         <tr>
-                                          <th class={""} style={"width: 1%;"}>
+                                          <th
+                                            class={""}
+                                            style={{ width: "1%" }}
+                                          >
                                             {e.key}
                                           </th>
                                           <td class="app-break-anywhere">
@@ -1565,8 +1568,11 @@ export function EventView() {
                     </a>
                     ]
                   </div>
-                  <div style={"position: relative"}>
-                    <div class={""} style={"position: fixed; right: 22px;"}>
+                  <div style={{ position: "relative" }}>
+                    <div
+                      class={""}
+                      style={{ position: "fixed", right: "22px" }}
+                    >
                       <Toast
                         onClose={() => setShowCopyToast(false)}
                         show={showCopyToast()}
@@ -1585,7 +1591,11 @@ export function EventView() {
             </div>
           </div>
 
-          <textarea ref={rawJsonRef} id={"raw-json"} style={"display: none;"}>
+          <textarea
+            ref={rawJsonRef}
+            id={"raw-json"}
+            style={{ display: "none" }}
+          >
             {JSON.stringify(event(), undefined, 4)}
           </textarea>
         </Show>
@@ -2172,14 +2182,14 @@ function StatsCard(props: { stats: { [key: string]: any } }) {
           />
           <table
             class="table table-striped table-hover table-bordered"
-            style="width: 100%"
+            style={{ width: "100%" }}
           >
             <tbody>
               <For each={stats()}>
                 {(stat) => (
                   <>
                     <tr>
-                      <td style="white-space: nowrap; width: 5%;">
+                      <td style={{ "white-space": "nowrap", width: "5%" }}>
                         {stat.key}
                       </td>
                       <td>{stat.val}</td>

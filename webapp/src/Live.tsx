@@ -741,7 +741,7 @@ function LiveEventRowView(props: { row: LiveEventRow }) {
         {source().event_type?.toUpperCase() || "???"}
       </td>
       <td class="app-col-event-type">{source().host}</td>
-      <td class="app-col-address" style={"width: 0%;"}>
+      <td class="app-col-address" style={{ width: "0%" }}>
         <Show when={addresses()?.src_ip}>
           {(address) => (
             <>

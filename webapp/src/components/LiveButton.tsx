@@ -85,7 +85,7 @@ export function LiveButton(props: {
         "btn-secondary": status() === "connecting" || status() === "starting",
         "btn-danger": status() === "closed" || status() === "retrying",
       }}
-      style={"min-width: 7.5em;"}
+      style={{ "min-width": "7.5em" }}
       onClick={(e) => {
         props.onclick();
         e.currentTarget.blur();

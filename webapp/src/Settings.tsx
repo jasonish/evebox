@@ -41,18 +41,18 @@ export function Settings() {
       <Top />
       <div class="container mt-2">
         <div class="row">
-          <div class="col"></div>
+          <div class="col" />
           <div class="col-sm-12 col-md-8 col-lg-6">
             <div class="alert alert-info" role="alert">
               Note: Settings are stored client side and will not be reflected on
               other computers or in other browsers.
             </div>
           </div>
-          <div class="col"></div>
+          <div class="col" />
         </div>
 
         <div class="row">
-          <div class="col"></div>
+          <div class="col" />
           <div class="col-sm-12 col-md-8 col-lg-6">
             <div class={"row form-group"}>
               <label class="col-md-4 col-form-label">Theme</label>
@@ -74,11 +74,11 @@ export function Settings() {
               </div>
             </div>
           </div>
-          <div class="col"></div>
+          <div class="col" />
         </div>
 
         <div class="row mt-2">
-          <div class="col"></div>
+          <div class="col" />
           <div class="col-sm-12 col-md-8 col-lg-6">
             <div class={"row form-group"}>
               <label class="col-md-4 col-form-label">View Size</label>
@@ -109,11 +109,11 @@ export function Settings() {
               </div>
             </div>
           </div>
-          <div class="col"></div>
+          <div class="col" />
         </div>
 
         <div class="row mt-2">
-          <div class="col"></div>
+          <div class="col" />
           <div class="col-sm-12 col-md-8 col-lg-6">
             <div class={"row form-group"}>
               <label class="col-md-4 col-form-label">Timestamp Format</label>
@@ -151,11 +151,11 @@ export function Settings() {
               </div>
             </div>
           </div>
-          <div class="col"></div>
+          <div class="col" />
         </div>
 
         <div class="row mt-2">
-          <div class="col"></div>
+          <div class="col" />
           <div class="col-sm-12 col-md-8 col-lg-6">
             <div class={"row form-group"}>
               <label class="col-md-4 col-form-label">
@@ -187,11 +187,11 @@ export function Settings() {
               </div>
             </div>
           </div>
-          <div class="col"></div>
+          <div class="col" />
         </div>
 
         <div class="row mt-2">
-          <div class="col"></div>
+          <div class="col" />
           <div class="col-sm-12 col-md-8 col-lg-6">
             <div class={"row form-group"}>
               <label class="col-md-4 col-form-label">
@@ -230,7 +230,7 @@ export function Settings() {
               </div>
             </div>
           </div>
-          <div class="col"></div>
+          <div class="col" />
         </div>
       </div>
     </>

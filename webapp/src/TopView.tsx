@@ -2047,13 +2047,13 @@ export function TopView() {
                   data-bs-toggle="tooltip"
                   data-bs-placement="bottom"
                   title={RANGE_TOOLTIP}
-                  style={"cursor: help;"}
+                  style={{ cursor: "help" }}
                 >
                   Range
                 </label>
                 <select
                   class="form-select"
-                  style={"width: auto;"}
+                  style={{ width: "auto" }}
                   onChange={(e) => {
                     setSearchParams({ window: e.currentTarget.value });
                     e.currentTarget.blur();

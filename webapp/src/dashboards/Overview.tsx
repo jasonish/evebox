@@ -746,7 +746,7 @@ export function Overview() {
                     <span
                       class="spinner-border spinner-border-sm"
                       aria-hidden="true"
-                    ></span>
+                    />
                     <span class="visually-hidden" role="status">
                       Loading...
                     </span>
@@ -755,10 +755,7 @@ export function Overview() {
               </div>
               <div class="card-body p-0">
                 <div>
-                  <canvas
-                    id="histogram"
-                    class="app-chart-overview-events"
-                  ></canvas>
+                  <canvas id="histogram" class="app-chart-overview-events" />
                 </div>
               </div>
             </div>
@@ -779,7 +776,7 @@ export function Overview() {
                     <span
                       class="spinner-border spinner-border-sm"
                       aria-hidden="true"
-                    ></span>
+                    />
                     <span class="visually-hidden" role="status">
                       Loading...
                     </span>
@@ -953,7 +950,7 @@ function PieChart(props: { data: any[]; ref?: any }) {
     <>
       <div>
         <div class="app-chart-pie-wrap">
-          <canvas ref={props.ref} id={chartId} class="app-chart-pie"></canvas>
+          <canvas ref={props.ref} id={chartId} class="app-chart-pie" />
         </div>
       </div>
     </>

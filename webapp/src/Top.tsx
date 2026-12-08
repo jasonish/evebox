@@ -335,6 +335,8 @@ export function Top(props: {
                 <button
                   type="button"
                   class="btn btn-secondary btn-sm"
+                  // !important is lost in a style object.
+                  // oxlint-disable-next-line solid/style-prop
                   style="margin-top: 5px !important; font-family: monospace;"
                 >
                   {QUEUE_SIZE()}

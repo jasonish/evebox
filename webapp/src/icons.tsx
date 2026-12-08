@@ -22,6 +22,10 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 // THE SOFTWARE.
 
+import { type JSX } from "@solidjs/web";
+
+type IconStyle = JSX.CSSProperties | string;
+
 export const BiGear = () => {
   return (
     <svg
@@ -83,7 +87,7 @@ export function BiCaretDownFill() {
   );
 }
 
-export function BiStar(props: { style?: string }) {
+export function BiStar(props: { style?: IconStyle }) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -99,7 +103,7 @@ export function BiStar(props: { style?: string }) {
   );
 }
 
-export function BiStarFill(props: { style?: string }) {
+export function BiStarFill(props: { style?: IconStyle }) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -148,7 +152,7 @@ export function BiInfoCircle(props: { class: string }) {
   );
 }
 
-export function BiArchive(props: { style?: string }) {
+export function BiArchive(props: { style?: IconStyle }) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -164,7 +168,7 @@ export function BiArchive(props: { style?: string }) {
   );
 }
 
-export function BiArchiveFill(props: { style?: string }) {
+export function BiArchiveFill(props: { style?: IconStyle }) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"

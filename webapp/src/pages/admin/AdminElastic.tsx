@@ -135,7 +135,7 @@ export function AdminElastic() {
               <th>Name</th>
               <th class="text-end">Doc Count</th>
               <th class="text-end">Store Size</th>
-              <th class="app-index-management-actions"></th>
+              <th class="app-index-management-actions" />
             </tr>
           </thead>
           <tbody>

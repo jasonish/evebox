@@ -269,7 +269,7 @@ export function HttpDashboard() {
 
         <div class="row">
           <div class="col mt-2">
-            <canvas id="histogram" class="app-chart-alerts"></canvas>
+            <canvas id="histogram" class="app-chart-alerts" />
           </div>
         </div>
 

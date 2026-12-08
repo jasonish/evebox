@@ -114,7 +114,10 @@ export function DHCP() {
                                 "YYYY-MM-DD HH:mm:ss",
                               )}
                             </td>
-                            <td class="text-truncate" style="max-width: 150px;">
+                            <td
+                              class="text-truncate"
+                              style={{ "max-width": "150px" }}
+                            >
                               {ack.host}
                             </td>
                             <td>

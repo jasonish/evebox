@@ -429,7 +429,7 @@ function InfoView(props: {
       <table class="table table-sm mb-3">
         <tbody>
           <tr>
-            <th class="text-nowrap" style="width: 1%">
+            <th class="text-nowrap" style={{ width: "1%" }}>
               Detected type
             </th>
             <td>
@@ -471,7 +471,7 @@ function InfoView(props: {
             <For each={eventFields()}>
               {([name, value]) => (
                 <tr>
-                  <th class="text-nowrap" style="width: 1%">
+                  <th class="text-nowrap" style={{ width: "1%" }}>
                     {name}
                   </th>
                   <td class="text-break">{value}</td>
@@ -721,12 +721,12 @@ function StringsView(props: { data: Uint8Array; allLoaded: boolean }) {
       <table class="table table-sm table-striped mb-0 small">
         <thead>
           <tr>
-            <th style="width: 1%">Offset</th>
-            <th style="width: 1%" title="A: ASCII, W: UTF-16LE">
+            <th style={{ width: "1%" }}>Offset</th>
+            <th style={{ width: "1%" }} title="A: ASCII, W: UTF-16LE">
               Enc
             </th>
             <th>String</th>
-            <th style="width: 1%">Tags</th>
+            <th style={{ width: "1%" }}>Tags</th>
           </tr>
         </thead>
         <tbody>

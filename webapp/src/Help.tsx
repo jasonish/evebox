@@ -223,14 +223,14 @@ function Keyboard() {
 
   return (
     <>
-      <p></p>
+      <p />
       <table class={"table table-bordered table-sm p-5"}>
         <tbody class="p-5">
           <For each={shortcuts}>
             {(e, i) => (
               <>
                 <tr>
-                  <td style={"white-space: nowrap !important;"}>{e[0]}</td>
+                  <td class="text-nowrap">{e[0]}</td>
                   <td>{e[1]}</td>
                 </tr>
               </>
@@ -280,7 +280,7 @@ function About() {
 
   return (
     <>
-      <div style="padding: 12px">
+      <div style={{ padding: "12px" }}>
         <p>
           <Show
             when={!version.loading()}

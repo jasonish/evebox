@@ -844,11 +844,11 @@ export function AdminAgents() {
                 <table class="table mb-2">
                   <thead>
                     <tr>
-                      <th style="width: 45%;" title={SENSOR_TOOLTIP}>
+                      <th style={{ width: "45%" }} title={SENSOR_TOOLTIP}>
                         Sensor
                       </th>
-                      <th style="width: 45%;">Source</th>
-                      <th></th>
+                      <th style={{ width: "45%" }}>Source</th>
+                      <th />
                     </tr>
                   </thead>
                   <tbody>

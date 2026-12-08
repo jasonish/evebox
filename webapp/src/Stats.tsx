@@ -430,7 +430,7 @@ export function Stats(): JSX.Element {
               <div class="row">
                 <div class="col">
                   <div class="app-chart-stats">
-                    <canvas id={chart.canvasId}></canvas>
+                    <canvas id={chart.canvasId} />
                   </div>
                 </div>
               </div>

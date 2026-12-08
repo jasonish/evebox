@@ -150,9 +150,9 @@ export function FlowEvents(props: { event: EventWrapper }) {
           <table class="table table-sm table-hover app-event-table mb-0">
             <thead>
               <tr>
-                <th class="app-w-1"></th>
+                <th class="app-w-1" />
                 <th class="app-col-timestamp">Timestamp</th>
-                <th class="app-col-timestamp" style="text-align: right;">
+                <th class="app-col-timestamp" style={{ "text-align": "right" }}>
                   Offset
                 </th>
                 <th class="app-col-event-type">Type</th>
@@ -174,7 +174,12 @@ export function FlowEvents(props: { event: EventWrapper }) {
                         "table-success": severity === undefined,
                       }}
                     >
-                      <td class="app-w-1" style="min-width: 1.5em !important;">
+                      <td
+                        // !important is lost in a style object.
+                        // oxlint-disable-next-line solid/style-prop
+                        style="min-width: 1.5em !important;"
+                        class="app-w-1"
+                      >
                         <Show when={isCurrent(row)}>
                           <BiCaretRightFill />
                         </Show>
@@ -187,7 +192,10 @@ export function FlowEvents(props: { event: EventWrapper }) {
                       </td>
                       <td
                         class="app-col-timestamp"
-                        style="text-align: right; font-variant-numeric: tabular-nums;"
+                        style={{
+                          "text-align": "right",
+                          "font-variant-numeric": "tabular-nums",
+                        }}
                       >
                         {formatOffset(origin(), event._source.timestamp)}
                       </td>
