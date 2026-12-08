@@ -13,6 +13,11 @@ import "./ui/bootstrap";
 
 export { CountValueDataTable } from "./components/CountValueDataTable";
 
+// Whether two filter lists, as held in the URL's f parameters, match.
+export function sameFilters(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((filter, i) => filter === b[i]);
+}
+
 export function FilterStrip(props: { filters: any; setFilters: any }) {
   const removeFilter = (filter: any) => {
     props.setFilters((filters: any[]) =>

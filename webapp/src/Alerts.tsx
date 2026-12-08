@@ -57,6 +57,7 @@ import {
   AddressCell,
   FilterStrip,
   AutoArchiveMenuElements,
+  sameFilters,
   TimestampCell,
 } from "./components";
 import { PREFS } from "./preferences";
@@ -346,6 +347,17 @@ export function Alerts() {
     }
   }
 
+  // The URL is the source of truth for the filter strip and queries.
+  // Treat an unchanged list as the same value even when navigation
+  // reparses the repeated f parameters.
+  const getFilters = createMemo(
+    () => {
+      const filters = searchParams.f;
+      return Array.isArray(filters) ? filters : filters ? [filters] : [];
+    },
+    { equals: sameFilters },
+  );
+
   // Initial loading is handled separately; these changes refetch the list.
   createEffect(
     () =>
@@ -353,7 +365,7 @@ export function Alerts() {
         searchParams.q,
         TIME_RANGE(),
         searchParams.sensor,
-        searchParams.f,
+        getFilters(),
       ] as const,
     () => {
       if (!initializing) refresh();
@@ -664,19 +676,10 @@ export function Alerts() {
     );
   }
 
-  // The URL is the source of truth for the filter strip and queries.
-  const getFilters = createMemo(() => {
-    const filters = searchParams.f;
-    return Array.isArray(filters) ? filters : filters ? [filters] : [];
-  });
-
   function setFilters(update: string[] | ((filters: string[]) => string[])) {
     const current = getFilters();
     const next = typeof update === "function" ? update([...current]) : update;
-    if (
-      next.length === current.length &&
-      next.every((filter, index) => filter === current[index])
-    ) {
+    if (sameFilters(current, next)) {
       return;
     }
     setSearchParams({ f: next.length ? next : undefined });

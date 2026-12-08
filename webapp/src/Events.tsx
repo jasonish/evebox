@@ -22,7 +22,12 @@ import { scrollToClass } from "./scroll";
 import { eventIsArchived, eventSetArchived } from "./event";
 import { AlertDescription } from "./Alerts";
 import { EventsQueryParams } from "./api";
-import { AddressCell, FilterStrip, TimestampCell } from "./components";
+import {
+  AddressCell,
+  FilterStrip,
+  sameFilters,
+  TimestampCell,
+} from "./components";
 import { SensorSelect } from "./common/SensorSelect";
 import { RefreshButton } from "./common/RefreshButton";
 import { serverConfig } from "./config";
@@ -106,10 +111,6 @@ function EventTypeSelector(props: {
       </select>
     </div>
   );
-}
-
-function sameFilters(a: string[], b: string[]): boolean {
-  return a.length === b.length && a.every((filter, i) => filter === b[i]);
 }
 
 export function Events() {
