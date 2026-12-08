@@ -485,7 +485,7 @@ function PcapFilterFields(props: {
         </label>
         <textarea
           id={filterId}
-          class="form-control"
+          class="form-control font-monospace"
           rows={2}
           value={props.filter}
           onInput={(e) => props.setFilter(e.currentTarget.value)}
