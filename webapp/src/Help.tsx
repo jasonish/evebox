@@ -1,7 +1,15 @@
 // SPDX-FileCopyrightText: (C) 2023 Jason Ish <jason@codemonkey.net>
 // SPDX-License-Identifier: MIT
 
-import { createEffect, createSignal, For, Match, Show, Switch } from "solid-js";
+import {
+  createEffect,
+  createSignal,
+  For,
+  Match,
+  onCleanup,
+  Show,
+  Switch,
+} from "solid-js";
 import { closeHelp, showHelp } from "./Top";
 import { Modal } from "./ui/Modal";
 import { Tab, Tabs } from "./ui/Tabs";
@@ -13,6 +21,9 @@ import { GIT_REV } from "./gitrev";
 
 export function HelpModal() {
   const [tab, setTab] = createSignal("keyboard");
+  // The flag outlives this page. Left set, the next page would open Help
+  // again while this one is still closing.
+  onCleanup(closeHelp);
   return (
     <Modal show={showHelp()} onHide={closeHelp} size={"lg"} scrollable>
       <div class="modal-body">
