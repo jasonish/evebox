@@ -2303,7 +2303,10 @@ function CommentEntry(props: {
 }) {
   const inputId = createUniqueId();
 
-  const submitEvent = () => {
+  const submitEvent = (e: SubmitEvent) => {
+    // The form is removed only after this handler returns, too late to
+    // stop the browser from submitting it.
+    e.preventDefault();
     let comment = (document.getElementById(inputId) as HTMLInputElement).value;
     postComment(props.eventId, comment).then(() => {
       props.onChange();
@@ -2332,7 +2335,7 @@ function CommentEntry(props: {
               </div>
               <div class="card-footer text-end">
                 <button
-                  type="submit"
+                  type="button"
                   class="btn btn-secondary me-2"
                   onClick={() => props.close()}
                 >
