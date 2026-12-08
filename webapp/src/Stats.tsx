@@ -306,7 +306,7 @@ export function Stats(): JSX.Element {
           }
 
           // First, collect all unique timestamps
-          Object.entries(filteredData).forEach(([sensor, dataPoints]) => {
+          Object.values(filteredData).forEach((dataPoints) => {
             dataPoints.forEach((dp) => {
               allTimestamps.add(dp.timestamp);
             });

@@ -670,7 +670,7 @@ export function EventView() {
   }
 
   function isAggregateAlert(): boolean {
-    return event()?._metadata?.count! > 0;
+    return (event()?._metadata?.count ?? 0) > 0;
   }
 
   function isEscalated(): boolean {
@@ -1122,7 +1122,7 @@ export function EventView() {
 
         <Show when={event()}>
           <div
-            class={`mt-2 mb-2 alert ${bgClassForSeverity(event()!)}`}
+            class={["mt-2 mb-2 alert", bgClassForSeverity(event()!)]}
             style={{ padding: "0.5em" }}
           >
             <div class={"row"}>
@@ -1263,7 +1263,9 @@ export function EventView() {
                 <div class="card">
                   <div class="card-header">Rule</div>
                   <div class="card-body">
-                    <HighlightedRule rule={event()?._source.alert?.rule!} />
+                    <HighlightedRule
+                      rule={event()?._source.alert?.rule ?? ""}
+                    />
                   </div>
                 </div>
               </div>
@@ -1397,7 +1399,7 @@ export function EventView() {
                       </div>
                     </Tab>
                     <For each={displayObjects()}>
-                      {(t, i) => {
+                      {(t) => {
                         return (
                           <>
                             <Tab eventKey={t.key} title={t.title}>
@@ -1609,7 +1611,7 @@ function formatTitle(event: Event): string {
     return `${event._source.event_type.toUpperCase()}: ${formatEventDescription(
       event,
     )}`;
-  } catch (err) {
+  } catch {
     return JSON.stringify(event);
   }
 }

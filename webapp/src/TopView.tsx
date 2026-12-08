@@ -1075,7 +1075,10 @@ function DhcpClientsTable(props: {
                   </td>
                   <td class="text-nowrap">
                     <span
-                      class={`badge ${DHCP_STATE_CLASSES[c.state] ?? "text-bg-secondary"}`}
+                      class={[
+                        "badge",
+                        DHCP_STATE_CLASSES[c.state] ?? "text-bg-secondary",
+                      ]}
                     >
                       {c.state.toUpperCase() || "?"}
                     </span>
@@ -1840,7 +1843,7 @@ export function TopView() {
       let event: any;
       try {
         event = JSON.parse(message.data);
-      } catch (_e) {
+      } catch {
         return;
       }
       if (!event || typeof event !== "object") return;
@@ -1851,7 +1854,7 @@ export function TopView() {
       try {
         const n = Number(JSON.parse(message.data)?.dropped) || 0;
         setDropped((total) => total + n);
-      } catch (_e) {}
+      } catch {}
     });
     // Sent first on every connection and again whenever it changes.
     es.addEventListener("status", (message: MessageEvent) => {

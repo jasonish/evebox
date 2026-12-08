@@ -227,7 +227,7 @@ function Keyboard() {
       <table class={"table table-bordered table-sm p-5"}>
         <tbody class="p-5">
           <For each={shortcuts}>
-            {(e, i) => (
+            {(e) => (
               <>
                 <tr>
                   <td class="text-nowrap">{e[0]}</td>
@@ -273,7 +273,7 @@ function About() {
       } else {
         setCheck({ status: "uptodate", latest });
       }
-    } catch (_e) {
+    } catch {
       setCheck({ status: "error" });
     }
   };

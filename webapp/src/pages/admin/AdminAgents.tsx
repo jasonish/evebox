@@ -229,14 +229,14 @@ function CopyButton(props: { text: string }) {
   return (
     <button
       type="button"
-      class={
-        "btn btn-sm " +
-        (state() === "copied"
+      class={[
+        "btn btn-sm",
+        state() === "copied"
           ? "btn-success"
           : state() === "failed"
             ? "btn-danger"
-            : "btn-outline-secondary")
-      }
+            : "btn-outline-secondary",
+      ]}
       onClick={() => {
         copyToClipboard(props.text)
           .then(() => flash("copied"))

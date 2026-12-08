@@ -1172,7 +1172,7 @@ export namespace API {
       if (typeof json?.error === "string") {
         message = json.error;
       }
-    } catch (_e) {
+    } catch {
       // Keep the status-based message.
     }
     return new Error(message);

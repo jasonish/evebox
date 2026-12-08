@@ -3,13 +3,10 @@
 
 // Pure hex dump helpers.
 
-const HEX: string[] = (() => {
-  const out: string[] = new Array(256);
-  for (let i = 0; i < 256; i++) {
-    out[i] = (i < 16 ? "0" : "") + i.toString(16);
-  }
-  return out;
-})();
+const HEX: string[] = Array.from(
+  { length: 256 },
+  (_, i) => (i < 16 ? "0" : "") + i.toString(16),
+);
 
 function printable(b: number): string {
   return b >= 0x20 && b <= 0x7e ? String.fromCharCode(b) : ".";

@@ -252,9 +252,10 @@ export function Alerts() {
         unselectAll();
       },
       "Shift+* 1": () => {
-        const event = visibleEvents()[cursor()];
-        if (event) {
-          selectBySignatureId(event._source.alert?.signature_id!);
+        const signatureId =
+          visibleEvents()[cursor()]?._source.alert?.signature_id;
+        if (signatureId !== undefined) {
+          selectBySignatureId(signatureId);
         }
       },
     });

@@ -104,10 +104,10 @@ function CopyButton(props: { text: string }) {
   return (
     <button
       type="button"
-      class={
-        "btn btn-sm py-0 " +
-        (state() === "failed" ? "btn-outline-danger" : "btn-outline-secondary")
-      }
+      class={[
+        "btn btn-sm py-0",
+        state() === "failed" ? "btn-outline-danger" : "btn-outline-secondary",
+      ]}
       onClick={() =>
         copyToClipboard(props.text)
           .then(() => flash("copied"))
@@ -691,10 +691,10 @@ function StringsView(props: { data: Uint8Array; allLoaded: boolean }) {
             <Show when={tagCounts().has(t)}>
               <button
                 type="button"
-                class={
-                  "btn btn-sm py-0 " +
-                  (tag() === t ? "btn-primary" : "btn-outline-secondary")
-                }
+                class={[
+                  "btn btn-sm py-0",
+                  tag() === t ? "btn-primary" : "btn-outline-secondary",
+                ]}
                 onClick={() => setTag(tag() === t ? null : t)}
               >
                 {t} ({tagCounts().get(t)})

@@ -85,7 +85,7 @@ export function FilterStrip(props: { filters: any; setFilters: any }) {
                   <div class="btn-group btn-group-sm mt-2 me-1" role="group">
                     <button
                       type="button"
-                      class={"btn " + buttonClass(filter)}
+                      class={["btn", buttonClass(filter)]}
                       data-bs-toggle="dropdown"
                     >
                       {filter}
@@ -139,7 +139,7 @@ export function FilterStrip(props: { filters: any; setFilters: any }) {
 
                     <button
                       type="button"
-                      class={"btn " + buttonClass(filter)}
+                      class={["btn", buttonClass(filter)]}
                       onClick={() => {
                         removeFilter(filter);
                       }}
@@ -335,10 +335,10 @@ function autoArchiveMenuEntries(
   callback: (params: API.AddAutoArchiveRequest, event: any) => void,
 ) {
   const source = event?._source;
-  const signature_id = source?.alert?.signature_id!;
-  const src_ip = source?.src_ip!;
-  const dest_ip = source?.dest_ip!;
-  const sensor = source?.host!;
+  const signature_id = source?.alert?.signature_id;
+  const src_ip = source?.src_ip;
+  const dest_ip = source?.dest_ip;
+  const sensor = source?.host;
   const macSensor = indexedSensor(source);
   const comment = `msg: ${source?.alert?.signature}`;
 

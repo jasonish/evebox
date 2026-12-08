@@ -15,7 +15,7 @@ export function StatCard(props: {
   return (
     <div class="card h-100">
       <div class="card-body d-flex flex-column align-items-center justify-content-center px-3 py-2 text-center">
-        <span class={`fs-4 fw-semibold lh-sm ${props.valueClass ?? ""}`}>
+        <span class={["fs-4 fw-semibold lh-sm", props.valueClass]}>
           {props.value ?? "-"}
         </span>
         <span class="app-event-summary-label mt-1 text-body-secondary fw-medium lh-sm text-uppercase">

@@ -40,7 +40,7 @@ export function getClientPreferences(): ClientPreferences {
     // Merge in defaults.
     prefs = { ...createDefaultClientPreferences(), ...prefs };
     return prefs;
-  } catch (e) {
+  } catch {
     return createDefaultClientPreferences();
   }
 }

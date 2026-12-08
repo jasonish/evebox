@@ -116,9 +116,7 @@ function EventTypeSelector(props: {
 export function Events() {
   const navigate = useNavigate();
   const [events, setEvents] = createSignal<EventWrapper[]>([], {
-    equals: (prev, next) => {
-      return false;
-    },
+    equals: false,
   });
   const [refreshVersion, setRefreshVersion] = createSignal(0);
   const [eventTypeCounts, setEventTypeCounts] = createSignal<

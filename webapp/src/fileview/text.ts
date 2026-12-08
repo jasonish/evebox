@@ -73,6 +73,7 @@ export function decodeText(
 // C0 controls (except tab, LF, CR), DEL, bidi controls and zero-width
 // characters.
 const HIDDEN_RE =
+  // oxlint-disable-next-line no-control-regex
   /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u200b-\u200d\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g;
 
 // Make hidden characters visible. C0 controls and DEL become Unicode

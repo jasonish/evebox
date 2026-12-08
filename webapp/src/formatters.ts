@@ -125,6 +125,8 @@ function formatProtocolText(
 ): string | undefined {
   if (
     typeof value !== "string" ||
+    // Control characters are what this looks for.
+    // oxlint-disable-next-line no-control-regex
     /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\ufffd]/.test(value)
   ) {
     return undefined;
@@ -310,12 +312,11 @@ export function formatEventDescription(event: Event): string {
         );
       }
       case "flow": {
+        const flow = event._source.flow;
         const packets =
-          event._source.flow?.pkts_toclient! +
-            event._source.flow?.pkts_toserver! || "N/A";
+          (flow ? flow.pkts_toclient + flow.pkts_toserver : 0) || "N/A";
         const bytes =
-          event._source.flow?.bytes_toclient! +
-            event._source.flow?.bytes_toserver! || "N/A";
+          (flow ? flow.bytes_toclient + flow.bytes_toserver : 0) || "N/A";
         const source = formatAddressWithPort(
           event._source.src_ip,
           event._source.src_port,
