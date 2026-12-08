@@ -381,11 +381,17 @@ export function Alerts() {
     { defer: true },
   );
 
+  // Counts list requests. A response to anything but the newest one, or
+  // one that arrives after leaving the view, must not replace the list.
+  let refreshGeneration = 0;
+  onCleanup(() => refreshGeneration++);
+
   function refresh() {
     // Run untracked. Other effects will watch for the required changes and
     // call as needed.  This is to avoid being called on first load unless
     // needed.
     untrack(() => {
+      const generation = ++refreshGeneration;
       const logger = new Logger("Alerts.refreshEvents", true);
       let qFilters = getFilters();
       let q: undefined | string = qFilters.join(" ");
@@ -423,6 +429,7 @@ export function Alerts() {
 
       API.alerts(params)
         .then((response) => {
+          if (generation !== refreshGeneration) return;
           setTimedOut(response.timed_out);
           const events: EventWrapper[] = response.events;
           sortAlerts(events, getSortBy(), getSortOrder());
@@ -432,7 +439,7 @@ export function Alerts() {
           }
         })
         .finally(() => {
-          setIsLoading(false);
+          if (generation === refreshGeneration) setIsLoading(false);
         });
     });
   }
