@@ -2202,18 +2202,6 @@ function History(props: {
   setShowCommentForm: Setter<boolean>;
   showCommentForm: boolean;
 }) {
-  const inputId = createUniqueId();
-
-  const submitEvent = () => {
-    let comment = (document.getElementById(inputId) as HTMLInputElement).value;
-    postComment(props.eventId, comment).then(() => {
-      props.onChange();
-    });
-
-    // Clear the comment.
-    (document.getElementById(inputId) as HTMLInputElement).value = "";
-  };
-
   return (
     <Show when={true}>
       <div class="row mb-2">
