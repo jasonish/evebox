@@ -30,12 +30,8 @@ export interface ModalProps {
 // exist only from the moment `show` turns true until the hide
 // transition has finished.
 //
-// The owner may be unmounted while the modal is open: the dialog goes at
-// once and the backdrop fades out. There is one known flaw. If the owner
-// is unmounted in the first 150 ms or so after `show` turned true, while
-// only the backdrop has started to fade in, Bootstrap puts the removed
-// dialog back into <body>, shows it and then hides it. The stale dialog
-// is on screen for about half a second before everything is removed.
+// The owner may be unmounted while the modal is open, or while it is
+// still opening: the dialog goes at once and the backdrop fades out.
 export function Modal(props: ModalProps) {
   const [mounted, setMounted] = createSignal(false);
 
@@ -207,6 +203,15 @@ function ModalDialog(props: {
     }
     if (visible) {
       releaseOpenModal();
+      if (opening) {
+        // Bootstrap cannot be stopped part way through showing the
+        // modal, and it puts a removed dialog back into <body> to
+        // finish. Keep that dialog from being displayed or focused, and
+        // drop its transitions so that the shown handler hides it in
+        // the same task.
+        element.classList.remove("fade");
+        element.classList.add("d-none");
+      }
       // Let Bootstrap remove the backdrop and the scroll lock. The
       // hidden handler disposes of the instance.
       sync();
