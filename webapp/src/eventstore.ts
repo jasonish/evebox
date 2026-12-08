@@ -98,20 +98,38 @@ export function toggleEventSelected(event: AlertRow) {
   setSelected([event], eventStore.selected[event.rowKey] !== true);
 }
 
-function indexEventRows() {
+// Where each row was last found in the list. A position is checked
+// against the list before it is used, so a list that has since been
+// sorted, shortened or replaced costs one pass over it, not a wrong row.
+let knownRowIndexes = new WeakMap<EventWrapper, number>();
+
+// Find the list positions of the given rows. One row at a known
+// position is found without visiting the rest of the list.
+function indexEventRows(wanted: Iterable<EventWrapper>) {
+  const rows = eventStore.events;
   const indexes = new Map<EventWrapper, number>();
-  eventStore.events.forEach((row, index) => {
-    // Match findIndex if a row appears more than once.
-    if (!indexes.has(row)) {
-      indexes.set(row, index);
+  let scanned = false;
+  for (const event of wanted) {
+    let index = knownRowIndexes.get(event);
+    if ((index === undefined || rows[index] !== event) && !scanned) {
+      scanned = true;
+      knownRowIndexes = new WeakMap();
+      for (let i = rows.length - 1; i >= 0; i--) {
+        // Backwards, to end on the first position of a repeated row.
+        knownRowIndexes.set(rows[i], i);
+      }
+      index = knownRowIndexes.get(event);
     }
-  });
+    if (index !== undefined && rows[index] === event) {
+      indexes.set(event, index);
+    }
+  }
   return indexes;
 }
 
 export function markEventsArchived(events: EventWrapper[]) {
   const active = eventStore.active;
-  const indexes = indexEventRows();
+  const indexes = indexEventRows(events);
   const additions: { index: number | undefined; isActive: boolean }[] = [];
   for (const event of new Set(events)) {
     const tags = event._source.tags;
@@ -145,7 +163,7 @@ export function setEventEscalations(
     markEscalated?: boolean;
   }[],
 ) {
-  const indexes = indexEventRows();
+  const indexes = indexEventRows(updates.map(({ event }) => event));
   const counts = new Map<number, number>();
   const tagIndexes: number[] = [];
   let detachedActiveCount: number | undefined;
