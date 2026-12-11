@@ -1,30 +1,27 @@
 // SPDX-FileCopyrightText: (C) 2025 Jason Ish <jason@codemonkey.net>
 // SPDX-License-Identifier: MIT
 
-import { For, Show, createEffect, createSignal } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
 import { API } from "../../api";
 import { createFetch } from "../../ui/createFetch";
 import { AdminPageHeader } from "./AdminLayout";
 
 export function AdminFilters() {
   const filters = createFetch(API.fetchFilters);
-  // A search overrides the displayed rows until the next successful fetch.
-  const [visibleFilters, setVisibleFilters] = createSignal<any[]>(
-    () => filters.data() ?? [],
-  );
+  // The search is applied to whatever was fetched last, so it survives
+  // the refetch that follows a delete.
+  const [search, setSearch] = createSignal("");
+  const visibleFilters = createMemo<any[]>(() => {
+    const rows: any[] = filters.data() ?? [];
+    const text = search();
+    return text
+      ? rows.filter((row) => JSON.stringify(row).includes(text))
+      : rows;
+  });
   createEffect(filters.error, (error) => {
     if (error) console.error("Failed to load auto-archive filters:", error);
   });
   const [showRaw, setShowRaw] = createSignal(false);
-
-  const onFilterChange = (filterString: string) => {
-    const rows = filters.data() ?? [];
-    setVisibleFilters(
-      filterString
-        ? rows.filter((row: any) => JSON.stringify(row).includes(filterString))
-        : rows,
-    );
-  };
 
   const deleteFilter = (id: number) => {
     API.deleteFilter(id).then(() => {
@@ -52,12 +49,14 @@ export function AdminFilters() {
             type="text"
             class="form-control w-auto"
             placeholder="Filter..."
-            onInput={(e) => onFilterChange(e.currentTarget.value)}
+            onInput={(e) => setSearch(e.currentTarget.value)}
           />
         </div>
       </AdminPageHeader>
       <Show when={filters.data()}>
-        <For each={visibleFilters()}>
+        {/* Keyed by id: a refetch returns new objects, and the rows that
+            are still there keep their DOM. */}
+        <For each={visibleFilters()} keyed={(filter) => filter.id}>
           {(filter) => {
             return (
               <>
@@ -67,7 +66,7 @@ export function AdminFilters() {
                       <div class="row">
                         <div class="col">
                           <div class="fw-bold">Conditions:</div>
-                          <For each={filter.filter.conditions}>
+                          <For each={filter().filter.conditions}>
                             {(condition) => (
                               <div class="ms-3 app-break-anywhere">
                                 <Show
@@ -92,21 +91,21 @@ export function AdminFilters() {
                         <div class="col-auto text-end">
                           <button
                             class="btn btn-warning"
-                            onClick={() => deleteFilter(filter.id)}
+                            onClick={() => deleteFilter(filter().id)}
                           >
                             Delete
                           </button>
                         </div>
-                        <Show when={filter.comment}>
+                        <Show when={filter().comment}>
                           <div class="col-12 mt-2">
                             <span class="fw-bold">Comment: </span>
-                            {filter.comment}
+                            {filter().comment}
                           </div>
                         </Show>
                         <Show when={showRaw()}>
                           <div class="col-12 mt-2">
                             <pre class="bg-body-tertiary border rounded p-2 mb-0 app-break-anywhere app-pre-wrap">
-                              {JSON.stringify(filter.filter, undefined, 2)}
+                              {JSON.stringify(filter().filter, undefined, 2)}
                             </pre>
                           </div>
                         </Show>
