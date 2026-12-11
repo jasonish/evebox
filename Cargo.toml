@@ -18,7 +18,7 @@ lto = true
 opt-level = 3
 
 [dependencies]
-anyhow = "1.0.104"
+anyhow = "1.0.105"
 thiserror = "2.0.21"
 
 axum = { version = "0.8.9", features = ["ws"] }
@@ -28,34 +28,34 @@ tokio = { version = "1", default-features = false, features = ["signal", "macros
 tower-http = { version = "0.7", features = ["set-header", "trace", "limit"] }
 futures = "0.3.34"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
-rustls-pki-types = { version = "1.15", features = ["alloc", "std"] }
+rustls-pki-types = { version = "1.16", features = ["alloc", "std"] }
 
 base64 = "0.23.1"
 bcrypt = "0.19.3"
-bytes = "1.12.1"
-clap = { version = "4.6.7", features = ["env", "derive", "color"] }
+bytes = "1.12.2"
+clap = { version = "4.6.10", features = ["env", "derive", "color"] }
 
 sqlx = { version = "0.8.6", default-features = false, features = ["macros", "migrate", "runtime-tokio", "sqlite", "tls-rustls", "json", "time"] }
 
-filetime = "0.2.29"
-flate2 = "1.1.10"
+filetime = "0.2.30"
+flate2 = "1.1.11"
 glob = "0.3.4"
 fundu = "2.1.1"
 # Resolve timezone-less PCAP CLI timestamps, including DST gaps and overlaps.
-jiff = "1.0.0"
+jiff = "1.1.1"
 lazy_static = "1.5.1"
 maxminddb = "0.32.0"
 md5 = "0.8.1"
 mime_guess = "2.0.5"
 nom = "8"
-rand = "0.10.3"
+rand = "0.10.5"
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls-no-provider", "stream"] }
-rust-embed = { version = "8.13.0", features = ["debug-embed"] }
+rust-embed = { version = "8.14.0", features = ["debug-embed"] }
 semver = "1"
 sha1 = "0.11.0"
 
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
 yaml_serde = "0.10.7"
 
 suricatax-rule-parser = "0.2.0-alpha.1"
@@ -67,17 +67,17 @@ tracing-log = "0.2.0"
 
 ulid = "3.0.0"
 uuid = { version = "1.26.1", features = ["v4"] }
-webbrowser = "1.2.6"
-regex = "1.13.1"
+webbrowser = "1.2.8"
+regex = "1.13.2"
 libc = { version = "0.2.191", default-features = false }
-rcgen = "0.14.10"
+rcgen = "0.14.12"
 directories = "6.0.0"
 gethostname = "1.1.0"
 tempfile = "3.27.0"
 tar = "0.4.46"
-inquire = "0.9.4"
+inquire = "0.9.5"
 log = "0.4.35"
-owo-colors = "4.4.0"
+owo-colors = "4.4.2"
 indexmap = "2.14.2"
 tokio-stream = "0.1.19"
 tokio-util = { version = "0.7.20", features = ["io"] }
