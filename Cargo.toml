@@ -37,7 +37,6 @@ clap = { version = "4.6.10", features = ["env", "derive", "color"] }
 
 sqlx = { version = "0.8.6", default-features = false, features = ["macros", "migrate", "runtime-tokio", "sqlite", "tls-rustls", "json", "time"] }
 
-filetime = "0.2.30"
 flate2 = "1.1.11"
 glob = "0.3.4"
 fundu = "2.1.1"

@@ -5,13 +5,14 @@ use std::collections::HashMap;
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
+use std::time::SystemTime;
 
 use tracing::{debug, error, info};
 
 #[derive(Debug)]
 struct Inner {
     map: HashMap<u64, String>,
-    files: HashMap<PathBuf, i64>,
+    files: HashMap<PathBuf, SystemTime>,
 }
 
 pub(crate) fn read_next_rule(input: &mut dyn BufRead) -> Result<Option<String>, std::io::Error> {
@@ -95,14 +96,11 @@ impl RuleMap {
                             Err(err) => {
                                 error!("Globbing error loading rules: {}", err);
                             }
-                            Ok(path) => match std::fs::metadata(&path) {
+                            Ok(path) => match std::fs::metadata(&path).and_then(|m| m.modified()) {
                                 Err(err) => {
                                     error!("Failed to load metadata for file {:?}: {}", path, err);
                                 }
-                                Ok(meta) => {
-                                    let mtime =
-                                        filetime::FileTime::from_last_modification_time(&meta)
-                                            .unix_seconds();
+                                Ok(mtime) => {
                                     let mut inner = self.inner.write().unwrap();
                                     let prev = inner.files.insert(path.clone(), mtime);
                                     if let Some(prev) = prev {
