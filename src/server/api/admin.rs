@@ -251,7 +251,7 @@ mod tests {
         Arc<ServerContext>,
     ) {
         // The reqwest test client requires a process-wide TLS provider.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        crate::init_tls_provider();
         let dir = tempfile::tempdir().unwrap();
         let builder = ConnectionBuilder::filename(Some(&dir.path().join("events.sqlite")));
         let mut writer = builder.open_connection(true).await.unwrap();

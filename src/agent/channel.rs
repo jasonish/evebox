@@ -2008,7 +2008,7 @@ mod tests {
 
     #[tokio::test]
     async fn file_job_starts_before_upload_and_reports_size_and_bytes() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        crate::init_tls_provider();
         let (captured_tx, captured_rx) = oneshot::channel();
         let capture: UploadCapture = Arc::new(Mutex::new(Some(captured_tx)));
         let app = Router::new()
@@ -2066,7 +2066,7 @@ mod tests {
 
     #[tokio::test]
     async fn file_job_max_bytes_uploads_only_the_start() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        crate::init_tls_provider();
         let (captured_tx, captured_rx) = oneshot::channel();
         let capture: UploadCapture = Arc::new(Mutex::new(Some(captured_tx)));
         let app = Router::new()
@@ -2123,7 +2123,7 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(1250)).await;
             StatusCode::OK
         }
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        crate::init_tls_provider();
         let app = Router::new().route("/api/agent/file/job", post(delayed_response));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
@@ -2164,7 +2164,7 @@ mod tests {
 
     #[tokio::test]
     async fn empty_file_still_sends_start_and_upload() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        crate::init_tls_provider();
         let (captured_tx, captured_rx) = oneshot::channel();
         let capture: UploadCapture = Arc::new(Mutex::new(Some(captured_tx)));
         let app = Router::new()
@@ -2207,7 +2207,7 @@ mod tests {
 
     #[tokio::test]
     async fn file_job_cancel_aborts_stalled_upload() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        crate::init_tls_provider();
         let (started_tx, started_rx) = oneshot::channel();
         let started: UploadStarted = Arc::new(Mutex::new(Some(started_tx)));
         let app = Router::new()
@@ -2262,7 +2262,7 @@ mod tests {
 
     #[tokio::test]
     async fn file_job_missing_does_not_start_upload() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        crate::init_tls_provider();
         let store = tempfile::tempdir().unwrap();
         let config = file_config("http://127.0.0.1:1".into(), store.path());
         let client = crate::agent::client::build_reqwest_client(&config.server_url, false).unwrap();
@@ -2284,7 +2284,7 @@ mod tests {
 
     #[tokio::test]
     async fn worker_extracts_and_uploads_a_complete_pcap() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        crate::init_tls_provider();
         let (captured_tx, captured_rx) = oneshot::channel();
         let capture: UploadCapture = Arc::new(Mutex::new(Some(captured_tx)));
         let app = Router::new()
@@ -2349,7 +2349,7 @@ mod tests {
 
     #[tokio::test]
     async fn server_cancel_aborts_an_active_http_upload_promptly() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        crate::init_tls_provider();
         let (started_tx, started_rx) = oneshot::channel();
         let started: UploadStarted = Arc::new(Mutex::new(Some(started_tx)));
         let app = Router::new()
@@ -2413,7 +2413,7 @@ mod tests {
 
     #[tokio::test]
     async fn rejected_upload_returns_a_terminal_error_promptly() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        crate::init_tls_provider();
         let app = Router::new().route("/api/agent/pcap/job-rejected", post(reject_upload));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();

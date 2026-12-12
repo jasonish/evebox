@@ -14,9 +14,7 @@ use std::sync::Arc;
 
 use anyhow::Context;
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
-use rustls::crypto::{
-    WebPkiSupportedAlgorithms, ring, verify_tls12_signature, verify_tls13_signature,
-};
+use rustls::crypto::{WebPkiSupportedAlgorithms, verify_tls12_signature, verify_tls13_signature};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{DigitallySignedStruct, SignatureScheme};
 use tokio_tungstenite::Connector;
@@ -74,11 +72,13 @@ pub(crate) fn connector(disable_certificate_check: bool) -> Option<Connector> {
 }
 
 fn insecure_client_config() -> rustls::ClientConfig {
-    rustls::ClientConfig::builder_with_provider(Arc::new(ring::default_provider()))
+    let provider = crate::init_tls_provider();
+    let verifier = NoVerifier::new(provider);
+    rustls::ClientConfig::builder_with_provider(Arc::clone(provider))
         .with_safe_default_protocol_versions()
-        .expect("ring provides safe default protocol versions")
+        .expect("TLS provider supports the default protocol versions")
         .dangerous()
-        .with_custom_certificate_verifier(Arc::new(NoVerifier::new()))
+        .with_custom_certificate_verifier(Arc::new(verifier))
         .with_no_client_auth()
 }
 
@@ -88,9 +88,9 @@ struct NoVerifier {
 }
 
 impl NoVerifier {
-    fn new() -> Self {
+    fn new(provider: &rustls::crypto::CryptoProvider) -> Self {
         Self {
-            supported: ring::default_provider().signature_verification_algorithms,
+            supported: provider.signature_verification_algorithms,
         }
     }
 }
@@ -186,7 +186,7 @@ mod tests {
 
     #[test]
     fn insecure_verifier_advertises_signature_schemes() {
-        let _config = insecure_client_config();
-        assert!(!NoVerifier::new().supported_verify_schemes().is_empty());
+        let verifier = NoVerifier::new(crate::init_tls_provider());
+        assert!(!verifier.supported_verify_schemes().is_empty());
     }
 }

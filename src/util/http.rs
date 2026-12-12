@@ -48,7 +48,7 @@ mod tests {
 
     #[test]
     fn plain_http_client_builds_with_empty_root_set() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        crate::init_tls_provider();
         assert!(client_builder("http://127.0.0.1:1").build().is_ok());
     }
 }

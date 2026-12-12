@@ -1076,7 +1076,7 @@ mod tests {
         Arc<ServerContext>,
         tempfile::TempDir,
     ) {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        crate::init_tls_provider();
         let dir = tempfile::tempdir().unwrap();
         let datastore = build_repo(&dir.path().join("events.sqlite")).await;
         let mut importer = datastore.get_importer().unwrap();
@@ -2521,7 +2521,7 @@ mod tests {
 
     #[tokio::test]
     async fn remote_truncation_and_native_get_validation_keep_api_parity() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        crate::init_tls_provider();
         let (address, server, agent, context, _dir) = serve_remote_test().await;
         let client = reqwest::Client::new();
         wait_for_agent(&client, address).await;
@@ -2605,7 +2605,7 @@ mod tests {
     /// filter mode accepted by the existing PCAP API.
     #[tokio::test]
     async fn remote_round_trip_supports_flow_expression_and_all_filters() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        crate::init_tls_provider();
         let (address, server, agent, _context, _dir) = serve_remote_test().await;
         let client = reqwest::Client::new();
         wait_for_agent(&client, address).await;
@@ -2655,7 +2655,7 @@ mod tests {
     async fn remote_round_trip_converts_to_pcapng_on_the_server() {
         use crate::pcap::pcapng::testutil as ng;
 
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        crate::init_tls_provider();
         let (address, server, agent, context, _dir) = serve_remote_test().await;
         let client = reqwest::Client::new();
         wait_for_agent(&client, address).await;

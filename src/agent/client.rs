@@ -72,7 +72,7 @@ mod tests {
 
     #[test]
     fn agent_key_is_sent_as_a_header() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        crate::init_tls_provider();
         let client = Client::new("https://evebox.test", Some("eba_test".to_string()), false);
         let request = client.post("api/submit").unwrap().build().unwrap();
         assert_eq!(
