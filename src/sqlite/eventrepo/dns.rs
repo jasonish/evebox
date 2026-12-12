@@ -71,7 +71,7 @@ impl SqliteEventRepo {
 
         let mut rrnames = vec![];
 
-        let mut rows = sqlx::query_scalar_with(&sql, params).fetch(&mut *tx);
+        let mut rows = sqlx::query_scalar_with(sql, params).fetch(&mut *tx);
         loop {
             match rows.try_next().await {
                 Ok(None) => {

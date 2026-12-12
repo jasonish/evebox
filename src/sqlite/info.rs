@@ -41,9 +41,8 @@ impl<'a> Info<'a> {
         Ok(count > 0)
     }
 
-    pub async fn pragma_i64(&mut self, name: &str) -> Result<i64, sqlx::Error> {
-        let sql = format!("SELECT {name} FROM pragma_{name}");
-        sqlx::query_scalar(&sql).fetch_one(&mut *self.db).await
+    pub async fn pragma_i64(&mut self, sql: &'static str) -> Result<i64, sqlx::Error> {
+        sqlx::query_scalar(sql).fetch_one(&mut *self.db).await
     }
 
     pub async fn schema_version(&mut self) -> Result<i64, sqlx::Error> {

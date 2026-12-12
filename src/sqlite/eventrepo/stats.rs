@@ -73,11 +73,11 @@ impl SqliteEventRepo {
         let (sql, params) = builder.build()?;
 
         if *LOG_QUERY_PLAN {
-            log_query_plan(&self.pool, &sql, &params).await;
+            log_query_plan(&self.pool, sql.as_str(), &params).await;
         }
 
         if *LOG_QUERIES {
-            info!("sql={sql}, params={:?}", &params);
+            info!("sql={}, params={:?}", sql.as_str(), &params);
         }
 
         let timer = Instant::now();
@@ -90,7 +90,7 @@ impl SqliteEventRepo {
         }
 
         let mut results = vec![];
-        let mut stream = sqlx::query_with(&sql, params).fetch(&mut *conn);
+        let mut stream = sqlx::query_with(sql, params).fetch(&mut *conn);
         while let Some(row) = stream.try_next().await? {
             let time: i64 = row.try_get(0)?;
             let count: i64 = row.try_get(1)?;
@@ -199,7 +199,7 @@ impl SqliteEventRepo {
 
         let timer = Instant::now();
 
-        let rows: Vec<(i64, i64)> = sqlx::query_as_with(&sql, args)
+        let rows: Vec<(i64, i64)> = sqlx::query_as_with(AssertSqlSafe(sql), args)
             .fetch_all(&self.pool)
             .await?;
 
@@ -293,9 +293,10 @@ impl SqliteEventRepo {
 
         let timer = Instant::now();
 
-        let rows: Vec<(Option<String>, i64, Option<i64>)> = sqlx::query_as_with(&sql, args)
-            .fetch_all(&self.pool)
-            .await?;
+        let rows: Vec<(Option<String>, i64, Option<i64>)> =
+            sqlx::query_as_with(AssertSqlSafe(sql), args)
+                .fetch_all(&self.pool)
+                .await?;
 
         debug!(
             "Returning {} stats records by sensor in {} ms",
@@ -363,9 +364,10 @@ impl SqliteEventRepo {
 
         let timer = Instant::now();
 
-        let rows: Vec<(Option<String>, i64, Option<i64>)> = sqlx::query_as_with(&sql, args)
-            .fetch_all(&self.pool)
-            .await?;
+        let rows: Vec<(Option<String>, i64, Option<i64>)> =
+            sqlx::query_as_with(AssertSqlSafe(sql), args)
+                .fetch_all(&self.pool)
+                .await?;
 
         debug!(
             "Returning {} stats diff records by sensor in {} ms",

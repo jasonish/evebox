@@ -265,7 +265,10 @@ pub(crate) async fn update_indexes(
         }
 
         info!("Updating SQLite indexes");
-        if let Err(err) = sqlx::query(&indexes).execute(&mut *conn).await {
+        if let Err(err) = sqlx::raw_sql(sqlx::AssertSqlSafe(indexes))
+            .execute(&mut *conn)
+            .await
+        {
             error!("Failed to update SQLite indexes: {err}");
         }
     } else {
@@ -275,8 +278,9 @@ pub(crate) async fn update_indexes(
     Ok(())
 }
 
-async fn drop_index(conn: &mut SqliteConnection, index: &str) -> anyhow::Result<()> {
-    sqlx::query(&format!("DROP INDEX {index}"))
+pub(crate) async fn drop_index(conn: &mut SqliteConnection, index: &str) -> anyhow::Result<()> {
+    let identifier = index.replace('"', "\"\"");
+    sqlx::query(sqlx::AssertSqlSafe(format!("DROP INDEX \"{identifier}\"")))
         .execute(conn)
         .await?;
     Ok(())

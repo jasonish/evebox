@@ -59,9 +59,9 @@ pub(crate) async fn info(
         response.journal_mode = info.get_journal_mode().await?;
         response.synchronous = info.get_synchronous().await?;
         response.fts_enabled = info.has_table("fts").await?;
-        response.page_size = info.pragma_i64("page_size").await?;
-        response.page_count = info.pragma_i64("page_count").await?;
-        response.freelist_count = info.pragma_i64("freelist_count").await?;
+        response.page_size = info.pragma_i64("PRAGMA page_size").await?;
+        response.page_count = info.pragma_i64("PRAGMA page_count").await?;
+        response.freelist_count = info.pragma_i64("PRAGMA freelist_count").await?;
         response.data_size = (response.page_size * response.page_count) as u64;
         response.schema_version = info.schema_version().await?;
 

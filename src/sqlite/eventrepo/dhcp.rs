@@ -18,9 +18,10 @@ impl SqliteEventRepo {
     ) -> Result<Vec<serde_json::Value>> {
         let mut wheres = vec![
             "json_extract(events.source, '$.event_type') = 'dhcp'".to_string(),
-            format!("json_extract(events.source, '$.dhcp.dhcp_type') = '{dhcp_type}'"),
+            "json_extract(events.source, '$.dhcp.dhcp_type') = ?".to_string(),
         ];
         let mut params = SqliteArguments::default();
+        params.push(dhcp_type)?;
 
         if let Some(earliest) = earliest {
             params.push(earliest.to_nanos())?;
@@ -58,7 +59,7 @@ impl SqliteEventRepo {
             log_query_plan(&self.pool, &sql, &params).await;
         }
 
-        let mut rows = sqlx::query_with(&sql, params).fetch(&self.pool);
+        let mut rows = sqlx::query_with(AssertSqlSafe(sql), params).fetch(&self.pool);
         let mut events = vec![];
         while let Some(row) = rows.try_next().await? {
             let event: String = row.try_get(0)?;

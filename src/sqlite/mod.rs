@@ -28,11 +28,13 @@ pub(crate) async fn has_table<'a>(
 }
 
 #[instrument(skip_all)]
-async fn log_query_plan<'a>(pool: &SqlitePool, sql: &str, args: &SqliteArguments<'a>) {
-    let rows: Result<Vec<(i64, i64, i64, String)>, sqlx::Error> =
-        sqlx::query_as_with(&format!("explain query plan {}", sql), args.clone())
-            .fetch_all(pool)
-            .await;
+async fn log_query_plan(pool: &SqlitePool, sql: &str, args: &SqliteArguments) {
+    let rows: Result<Vec<(i64, i64, i64, String)>, sqlx::Error> = sqlx::query_as_with(
+        sqlx::AssertSqlSafe(format!("explain query plan {sql}")),
+        args.clone(),
+    )
+    .fetch_all(pool)
+    .await;
     match rows {
         Err(err) => {
             error!("Failed to explain query plan: {}: sql={}", err, sql);
@@ -47,11 +49,13 @@ async fn log_query_plan<'a>(pool: &SqlitePool, sql: &str, args: &SqliteArguments
 }
 
 #[instrument(skip_all)]
-async fn log_query_plan2<'a>(pool: &mut SqliteConnection, sql: &str, args: &SqliteArguments<'a>) {
-    let rows: Result<Vec<(i64, i64, i64, String)>, sqlx::Error> =
-        sqlx::query_as_with(&format!("explain query plan {}", sql), args.clone())
-            .fetch_all(pool)
-            .await;
+async fn log_query_plan2(pool: &mut SqliteConnection, sql: &str, args: &SqliteArguments) {
+    let rows: Result<Vec<(i64, i64, i64, String)>, sqlx::Error> = sqlx::query_as_with(
+        sqlx::AssertSqlSafe(format!("explain query plan {sql}")),
+        args.clone(),
+    )
+    .fetch_all(pool)
+    .await;
     match rows {
         Err(err) => {
             error!("Failed to explain query plan: {}: sql={}", err, sql);
@@ -65,16 +69,16 @@ async fn log_query_plan2<'a>(pool: &mut SqliteConnection, sql: &str, args: &Sqli
     }
 }
 
-pub(crate) trait SqliteArgumentsExt<'a> {
-    fn push<T>(&mut self, value: T) -> Result<(), sqlx::error::Error>
+pub(crate) trait SqliteArgumentsExt {
+    fn push<'a, T>(&mut self, value: T) -> Result<(), sqlx::error::Error>
     where
-        T: sqlx::Encode<'a, sqlx::Sqlite> + sqlx::Type<sqlx::Sqlite> + 'a;
+        T: sqlx::Encode<'a, sqlx::Sqlite> + sqlx::Type<sqlx::Sqlite>;
 }
 
-impl<'a> SqliteArgumentsExt<'a> for SqliteArguments<'a> {
-    fn push<T>(&mut self, value: T) -> Result<(), sqlx::error::Error>
+impl SqliteArgumentsExt for SqliteArguments {
+    fn push<'a, T>(&mut self, value: T) -> Result<(), sqlx::error::Error>
     where
-        T: sqlx::Encode<'a, sqlx::Sqlite> + sqlx::Type<sqlx::Sqlite> + 'a,
+        T: sqlx::Encode<'a, sqlx::Sqlite> + sqlx::Type<sqlx::Sqlite>,
     {
         self.add(value).map_err(sqlx::error::Error::Encode)
     }
@@ -98,6 +102,7 @@ impl EveBoxSqlxErrorExt for sqlx::error::Error {
 #[allow(unused_imports)]
 pub(crate) mod prelude {
     pub use sqlx::Arguments;
+    pub use sqlx::AssertSqlSafe;
     pub use sqlx::Connection;
     pub use sqlx::FromRow;
     pub use sqlx::Row;

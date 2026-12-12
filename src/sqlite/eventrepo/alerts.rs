@@ -178,11 +178,11 @@ impl SqliteEventRepo {
         let (sql, args) = builder.build()?;
 
         if *LOG_QUERY_PLAN {
-            log_query_plan(&self.pool, &sql, &args).await;
+            log_query_plan(&self.pool, sql.as_str(), &args).await;
         } else if *LOG_QUERIES {
             info!(
                 "query={}; args={:?}",
-                &sql.trim(),
+                &sql.as_str().trim(),
                 &SqliteArguments::default()
             );
         }
@@ -197,7 +197,7 @@ impl SqliteEventRepo {
         let timeout = options.timeout.unwrap_or(3);
 
         let mut events: IndexMap<String, AggAlert> = IndexMap::new();
-        let mut rows = sqlx::query_with(&sql, args).fetch(&self.pool);
+        let mut rows = sqlx::query_with(sql, args).fetch(&self.pool);
         let mut now = Instant::now();
         let mut timed_out = false;
         let mut count = 0;
@@ -480,16 +480,17 @@ impl SqliteEventRepo {
                                     _ => k,
                                 };
 
+                                let path = crate::sqlite::builder::json_path_literal(k);
                                 if let Ok(v) = v.parse::<i64>() {
                                     let op = if el.negated { "!=" } else { "=" };
                                     filters.push(format!(
-                                        "json_extract(events.source, '$.{k}') {op} ?"
+                                        "json_extract(events.source, {path}) {op} ?"
                                     ));
                                     args.push(v)?;
                                 } else {
                                     let op = if el.negated { "NOT LIKE" } else { "LIKE" };
                                     filters.push(format!(
-                                        "json_extract(events.source, '$.{k}') {op} ?"
+                                        "json_extract(events.source, {path}) {op} ?"
                                     ));
                                     args.push(format!("%{v}%"))?;
                                 }
@@ -541,7 +542,7 @@ impl SqliteEventRepo {
 
         let mut sensors = HashSet::new();
         let now = Instant::now();
-        let mut rows = sqlx::query_with(&query, args).fetch(&self.pool);
+        let mut rows = sqlx::query_with(AssertSqlSafe(query), args).fetch(&self.pool);
         let mut results = vec![];
         while let Some(row) = rows.try_next().await? {
             let row = alert_row_mapper(row)?;

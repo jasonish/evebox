@@ -265,7 +265,7 @@ impl SqliteEventRepo {
         let start = Instant::now();
         let mut conn = self.writer.lock().await;
         let write_lock_elapsed = start.elapsed();
-        let n = sqlx::query_with(&sql, args)
+        let n = sqlx::query_with(AssertSqlSafe(sql), args)
             .execute(&mut *conn)
             .await?
             .rows_affected();
@@ -332,7 +332,9 @@ impl SqliteEventRepo {
 
         let mut conn = self.writer.lock().await;
         let start = Instant::now();
-        let r = sqlx::query_with(&sql, args).execute(&mut *conn).await?;
+        let r = sqlx::query_with(AssertSqlSafe(sql), args)
+            .execute(&mut *conn)
+            .await?;
         let n = r.rows_affected();
         info!(
             "Set {} events to escalated = {} in {:?}",

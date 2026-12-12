@@ -190,9 +190,9 @@ async fn info(args: &InfoArgs) -> Result<()> {
     println!("Synchronous: {}", info.get_synchronous().await?);
     println!("FTS enabled: {}", info.has_table("fts").await?);
 
-    let page_size = info.pragma_i64("page_size").await?;
-    let page_count = info.pragma_i64("page_count").await?;
-    let freelist_count = info.pragma_i64("freelist_count").await?;
+    let page_size = info.pragma_i64("PRAGMA page_size").await?;
+    let page_count = info.pragma_i64("PRAGMA page_count").await?;
+    let freelist_count = info.pragma_i64("PRAGMA freelist_count").await?;
 
     println!("Page size: {page_size}");
     println!("Page count: {page_count}");
@@ -365,7 +365,8 @@ async fn query(filename: &str, sql: &str) -> Result<()> {
         .await?;
     let mut count = 0;
     let timer = std::time::Instant::now();
-    let mut rows = sqlx::query(sql).fetch(&mut conn);
+    // This CLI command intentionally executes the operator's SQL verbatim.
+    let mut rows = sqlx::query(sqlx::AssertSqlSafe(sql)).fetch(&mut conn);
     while let Some(_row) = rows.try_next().await? {
         count += 1;
     }
@@ -464,9 +465,7 @@ async fn reindex(args: &ReindexArgs) -> Result<()> {
                 continue;
             }
             info!("Dropping index {index}");
-            sqlx::query(&format!("DROP INDEX {index}"))
-                .execute(&mut conn)
-                .await?;
+            crate::sqlite::connection::drop_index(&mut conn, index).await?;
         }
     }
 

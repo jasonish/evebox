@@ -3,6 +3,16 @@
 
 use crate::queryparser;
 use crate::sqlite::prelude::*;
+use sqlx::SqlSafeStr;
+
+/// Keep the JSON path literal in the SQL so SQLite can use expression indexes.
+pub(super) fn json_path_literal(field: &str) -> String {
+    sql_literal(&format!("$.{field}"))
+}
+
+fn sql_literal(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "''"))
+}
 
 /// Fields whose values are arrays of strings, matched and aggregated on
 /// their elements: the rule metadata in alerts, such as
@@ -12,7 +22,7 @@ pub(crate) fn is_array_field(field: &str) -> bool {
 }
 
 #[derive(Default)]
-pub(crate) struct EventQueryBuilder<'a> {
+pub(crate) struct EventQueryBuilder {
     /// Is FTS available?
     fts: bool,
 
@@ -21,14 +31,14 @@ pub(crate) struct EventQueryBuilder<'a> {
     left_join: Vec<String>,
     wheres: Vec<String>,
     group_by: Vec<String>,
-    order_by: Option<(String, String)>,
+    order_by: Option<(&'static str, &'static str)>,
     limit: i64,
     fts_phrases: Vec<String>,
 
-    args: SqliteArguments<'a>,
+    args: SqliteArguments,
 }
 
-impl<'a> EventQueryBuilder<'a> {
+impl EventQueryBuilder {
     pub(crate) fn new(fts: bool) -> Self {
         Self {
             fts,
@@ -41,8 +51,7 @@ impl<'a> EventQueryBuilder<'a> {
         self
     }
 
-    pub(crate) fn selectjs<T: Into<String>>(&mut self, field: T) -> &mut Self {
-        let field: String = field.into();
+    pub(crate) fn selectjs(&mut self, field: &'static str) -> &mut Self {
         self.select.push(format!(
             "json_extract(events.source, '$.{field}') AS '{field}'"
         ));
@@ -59,8 +68,13 @@ impl<'a> EventQueryBuilder<'a> {
         self
     }
 
-    pub(crate) fn order_by<T: Into<String>>(&mut self, field: T, order: T) -> &mut Self {
-        self.order_by = Some((field.into(), order.into()));
+    pub(crate) fn order_by(&mut self, field: &'static str, order: &str) -> &mut Self {
+        let order = if order.eq_ignore_ascii_case("asc") {
+            "ASC"
+        } else {
+            "DESC"
+        };
+        self.order_by = Some((field, order));
         self
     }
 
@@ -73,21 +87,18 @@ impl<'a> EventQueryBuilder<'a> {
         self
     }
 
-    pub(crate) fn wherejs<F, O, A>(
+    pub(crate) fn wherejs<'a, A>(
         &mut self,
-        field: F,
-        op: O,
+        field: &str,
+        op: &'static str,
         arg: A,
     ) -> Result<&mut Self, sqlx::Error>
     where
-        F: Into<String>,
-        O: Into<String>,
-        A: sqlx::Encode<'a, sqlx::Sqlite> + sqlx::Type<sqlx::Sqlite> + 'a,
+        A: sqlx::Encode<'a, sqlx::Sqlite> + sqlx::Type<sqlx::Sqlite>,
     {
-        let field: String = field.into();
-        let op: String = op.into();
+        let path = json_path_literal(field);
         self.wheres
-            .push(format!("json_extract(events.source, '$.{field}') {op} ?"));
+            .push(format!("json_extract(events.source, {path}) {op} ?"));
         self.push_arg(arg)?;
         Ok(self)
     }
@@ -100,9 +111,9 @@ impl<'a> EventQueryBuilder<'a> {
         self
     }
 
-    pub(crate) fn push_arg<T>(&mut self, value: T) -> Result<(), sqlx::Error>
+    pub(crate) fn push_arg<'a, T>(&mut self, value: T) -> Result<(), sqlx::Error>
     where
-        T: sqlx::Encode<'a, sqlx::Sqlite> + sqlx::Type<sqlx::Sqlite> + 'a,
+        T: sqlx::Encode<'a, sqlx::Sqlite> + sqlx::Type<sqlx::Sqlite>,
     {
         self.args.push(value)
     }
@@ -120,16 +131,14 @@ impl<'a> EventQueryBuilder<'a> {
     fn where_source_json_extract(
         &mut self,
         field: &str,
-        op: &str,
+        op: &'static str,
         value: &str,
     ) -> Result<&mut Self, sqlx::Error> {
-        self.push_where(format!("json_extract(events.source, '$.{field}') {op} ?"));
         if let Ok(i) = value.parse::<i64>() {
-            self.push_arg(i)?;
+            self.wherejs(field, op, i)
         } else {
-            self.push_arg(value.to_string())?;
+            self.wherejs(field, op, value)
         }
-        Ok(self)
     }
 
     /// Create a `where` expression using `->>` where the value is
@@ -137,10 +146,10 @@ impl<'a> EventQueryBuilder<'a> {
     fn where_source_json(
         &mut self,
         field: &str,
-        op: &str,
+        op: &'static str,
         value: &str,
     ) -> Result<&mut Self, sqlx::Error> {
-        self.push_where(format!("events.source->>'{field}' {op} ?"));
+        self.push_where(format!("events.source->>{} {op} ?", sql_literal(field)));
         if let Ok(i) = value.parse::<i64>() {
             self.push_arg(i)?;
         } else {
@@ -157,7 +166,7 @@ impl<'a> EventQueryBuilder<'a> {
 
     pub(crate) fn left_join_from_query_string(
         &mut self,
-        q: &'a [queryparser::QueryElement],
+        q: &[queryparser::QueryElement],
     ) -> Result<(), sqlx::Error> {
         for e in q {
             match &e.value {
@@ -188,7 +197,7 @@ impl<'a> EventQueryBuilder<'a> {
 
     pub(crate) fn apply_query_string(
         &mut self,
-        q: &'a [queryparser::QueryElement],
+        q: &[queryparser::QueryElement],
     ) -> Result<(), sqlx::Error> {
         for e in q {
             match &e.value {
@@ -248,9 +257,10 @@ impl<'a> EventQueryBuilder<'a> {
                         // Rule metadata values are arrays, so match any
                         // element.
                         _ if is_array_field(k) => {
+                            let path = json_path_literal(k);
                             let op = if e.negated { "NOT EXISTS" } else { "EXISTS" };
                             self.push_where(format!(
-                                "{op} (SELECT 1 FROM json_each(events.source, '$.{k}') WHERE json_each.value = ?)"
+                                "{op} (SELECT 1 FROM json_each(events.source, {path}) WHERE json_each.value = ?)"
                             ));
                             self.push_arg(v)?;
                         }
@@ -270,7 +280,7 @@ impl<'a> EventQueryBuilder<'a> {
                                     let path: String = k
                                         .split('.')
                                         .skip(2)
-                                        .map(|p| format!("'{p}'"))
+                                        .map(sql_literal)
                                         .collect::<Vec<String>>()
                                         .join("->>");
                                     self.push_where(format!("_dns_queries.value->>{path} = ?"));
@@ -279,7 +289,7 @@ impl<'a> EventQueryBuilder<'a> {
                                     let path: String = k
                                         .split('.')
                                         .skip(2)
-                                        .map(|p| format!("'{p}'"))
+                                        .map(sql_literal)
                                         .collect::<Vec<String>>()
                                         .join("->>");
                                     self.push_where(format!("_dns_answers.value->>{path} = ?"));
@@ -375,7 +385,7 @@ impl<'a> EventQueryBuilder<'a> {
         &self.wheres
     }
 
-    pub(crate) fn build(&mut self) -> Result<(String, SqliteArguments<'a>), sqlx::Error> {
+    pub(crate) fn build(mut self) -> Result<(sqlx::SqlStr, SqliteArguments), sqlx::Error> {
         let mut sql = String::new();
 
         sql.push_str("select ");
@@ -412,7 +422,7 @@ impl<'a> EventQueryBuilder<'a> {
             sql.push_str(&format!(" limit {}", self.limit));
         }
 
-        Ok((sql, self.args.clone()))
+        Ok((AssertSqlSafe(sql).into_sql_str(), self.args))
     }
 }
 
@@ -436,6 +446,24 @@ mod tests {
         assert!(wheres_for("-is:archived").contains(&"events.archived = ?".to_string()));
         assert!(wheres_for("is:escalated").contains(&"events.escalated = ?".to_string()));
         assert!(wheres_for("-is:escalated").contains(&"events.escalated = ?".to_string()));
+    }
+
+    #[tokio::test]
+    async fn matches_json_key_with_apostrophe() {
+        let mut conn = SqliteConnection::connect(":memory:").await.unwrap();
+        let mut builder = EventQueryBuilder::new(false);
+        builder
+            .select("count(*)")
+            .from(r#"(select '{"owner''s_name":"O''Brien"}' as source) as events"#);
+        builder
+            .apply_query_string(&queryparser::parse("owner's_name:O'Brien", None).unwrap())
+            .unwrap();
+        let (sql, args) = builder.build().unwrap();
+        let count: i64 = sqlx::query_scalar_with(sql, args)
+            .fetch_one(&mut conn)
+            .await
+            .unwrap();
+        assert_eq!(count, 1);
     }
 
     #[test]

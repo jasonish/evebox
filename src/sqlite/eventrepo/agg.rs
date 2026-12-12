@@ -10,7 +10,7 @@ use crate::{
     LOG_QUERY_PLAN,
     queryparser::QueryElement,
     sqlite::{
-        builder::{EventQueryBuilder, is_array_field},
+        builder::{EventQueryBuilder, is_array_field, json_path_literal},
         log_query_plan,
     },
 };
@@ -21,7 +21,10 @@ use super::SqliteEventRepo;
 
 /// Join an array field's elements as `_agg`, one row per element.
 fn array_join(field: &str) -> String {
-    format!("LEFT JOIN json_each(events.source, '$.{field}') AS _agg")
+    format!(
+        "LEFT JOIN json_each(events.source, {}) AS _agg",
+        json_path_literal(field)
+    )
 }
 
 fn to_sorted_vec<'a>(results: &'a HashMap<String, i64>, order: &str) -> Vec<(&'a String, &'a i64)> {
@@ -54,9 +57,10 @@ impl SqliteEventRepo {
             builder.add_left_join(array_join(field));
             builder.select("CAST(_agg.value AS TEXT) as agg");
         } else {
+            let path = json_path_literal(field);
             // Always cast to TEXT to handle both strings and integers consistently
             builder.select(format!(
-                "CAST(json_extract(events.source, '$.{field}') AS TEXT) as agg"
+                "CAST(json_extract(events.source, {path}) AS TEXT) as agg"
             ));
         }
 
@@ -79,7 +83,7 @@ impl SqliteEventRepo {
 
         let mut results: HashMap<String, i64> = HashMap::new();
 
-        let mut rows = sqlx::query_with(&sql, args).fetch(&self.pool);
+        let mut rows = sqlx::query_with(sql, args).fetch(&self.pool);
         let mut now = std::time::Instant::now();
         let mut timestamp: i64 = 0;
         while let Some(row) = rows.try_next().await? {
@@ -158,12 +162,13 @@ impl SqliteEventRepo {
             builder.select("count(_agg.value) as count");
             builder.select("CAST(_agg.value AS TEXT) as agg");
         } else {
+            let path = json_path_literal(field);
             builder.select(format!(
-                "count(json_extract(events.source, '$.{field}')) as count"
+                "count(json_extract(events.source, {path})) as count"
             ));
             // Always cast to TEXT to handle both strings and integers consistently
             builder.select(format!(
-                "CAST(json_extract(events.source, '$.{field}') AS TEXT) as agg"
+                "CAST(json_extract(events.source, {path}) AS TEXT) as agg"
             ));
         }
         builder.from("events");
@@ -185,10 +190,10 @@ impl SqliteEventRepo {
         let (sql, args) = builder.build()?;
 
         if *LOG_QUERY_PLAN {
-            log_query_plan(&self.pool, &sql, &args).await;
+            log_query_plan(&self.pool, sql.as_str(), &args).await;
         }
 
-        let mut rows = sqlx::query_with(&sql, args).fetch(&self.pool);
+        let mut rows = sqlx::query_with(sql, args).fetch(&self.pool);
         while let Some(row) = rows.try_next().await? {
             let count: i64 = row.try_get(0)?;
             if count > 0 {
@@ -208,7 +213,7 @@ impl SqliteEventRepo {
 
         let (sql, args) = builder.build()?;
 
-        let rows: Vec<String> = sqlx::query_scalar_with(&sql, args)
+        let rows: Vec<String> = sqlx::query_scalar_with(sql, args)
             .fetch_all(&self.pool)
             .await?;
 
@@ -222,7 +227,7 @@ impl SqliteEventRepo {
         builder.from("events");
         builder.apply_query_string(query)?;
         let (sql, args) = builder.build()?;
-        let total: i64 = sqlx::query_scalar_with(&sql, args)
+        let total: i64 = sqlx::query_scalar_with(sql, args)
             .fetch_one(&self.pool)
             .await?;
         Ok(total.max(0) as u64)

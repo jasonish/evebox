@@ -58,13 +58,13 @@ impl SqliteEventRepo {
         let (sql, params) = builder.build()?;
 
         if *LOG_QUERY_PLAN {
-            log_query_plan(&self.pool, &sql, &params).await;
+            log_query_plan(&self.pool, sql.as_str(), &params).await;
         } else if *LOG_QUERIES {
-            info!("query={}; args={:?}", &sql.trim(), &params);
+            info!("query={}; args={:?}", &sql.as_str().trim(), &params);
         }
 
         let now = Instant::now();
-        let mut rows = sqlx::query_with(&sql, params).fetch(&self.pool);
+        let mut rows = sqlx::query_with(sql, params).fetch(&self.pool);
         let mut events = vec![];
         while let Some(row) = rows.try_next().await? {
             events.push(row_mapper(row)?);
