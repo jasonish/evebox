@@ -878,12 +878,24 @@ export function EventView() {
         if (!service.enabled) {
           continue;
         }
+        const eventTypes = service["event-types"];
+        if (
+          eventTypes?.length &&
+          !eventTypes.includes(event._source.event_type)
+        ) {
+          continue;
+        }
         const url = expandServiceUrl(service.url, event._source);
         if (serviceLinks.length > 0) {
           serviceLinks.push(" | ");
         }
         // Not a Link, as that is for application routes.
-        serviceLinks.push(<a href={url}>{service.name}</a>);
+        const target = service.target === "new" ? "_blank" : service.target;
+        serviceLinks.push(
+          <a href={url} target={target}>
+            {service.name}
+          </a>,
+        );
       }
     }
 

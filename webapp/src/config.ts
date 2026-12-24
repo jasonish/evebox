@@ -12,9 +12,9 @@ export const serverConfig = serverConfigValue;
 export interface EventServiceConfig {
   type: string;
   enabled: boolean;
-  "event-types": string[];
+  "event-types"?: string[];
   url: string;
-  target: string;
+  target?: string;
   name: string;
   datastore: string;
 }

@@ -35,7 +35,8 @@
   https://github.com/jasonish/evebox/issues/388
 - Custom event service links expand all event fields in their URL again,
   such as `{{src_ip}}` and `{{alert.signature_id}}`. Since 0.17.0 only
-  `{{raw}}` was expanded. Values are now URL encoded.
+  `{{raw}}` was expanded. Values are now URL encoded. The `event-types`
+  and `target` options, ignored since the same release, work again.
   https://github.com/jasonish/evebox/issues/392
 
 ## 0.32.0 - 2026-11-17
