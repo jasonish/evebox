@@ -33,6 +33,10 @@
   now recognizes events already stored by an earlier attempt and
   resumes reading once the entire batch is accounted for.
   https://github.com/jasonish/evebox/issues/388
+- Custom event service links expand all event fields in their URL again,
+  such as `{{src_ip}}` and `{{alert.signature_id}}`. Since 0.17.0 only
+  `{{raw}}` was expanded. Values are now URL encoded.
+  https://github.com/jasonish/evebox/issues/392
 
 ## 0.32.0 - 2026-11-17
 

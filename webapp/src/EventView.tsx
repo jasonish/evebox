@@ -42,6 +42,7 @@ import {
 import { addError, addNotification } from "./Notifications";
 import { eventNameFromType } from "./Events";
 import { EventServiceConfig, serverConfig } from "./config";
+import { expandServiceUrl } from "./eventservices";
 import { BiGear, BiInfoCircle, BiQuestionCircle } from "./icons";
 import { SearchLink } from "./common/SearchLink";
 import * as api from "./api";
@@ -877,14 +878,12 @@ export function EventView() {
         if (!service.enabled) {
           continue;
         }
-        let url = service.url.replace(
-          "{{raw}}",
-          encodeURIComponent(JSON.stringify(event._source)),
-        );
+        const url = expandServiceUrl(service.url, event._source);
         if (serviceLinks.length > 0) {
           serviceLinks.push(" | ");
         }
-        serviceLinks.push(<Link href={url}>{service.name}</Link>);
+        // Not a Link, as that is for application routes.
+        serviceLinks.push(<a href={url}>{service.name}</a>);
       }
     }
 

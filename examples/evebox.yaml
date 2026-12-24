@@ -172,7 +172,8 @@ event-services:
     event-types:
       - alert
 
-    # URL template. All eve values can be used.
+    # URL template. All eve values can be used, and are url encoded. A value
+    # the event does not have is left empty.
     url: https://10.16.1.179/rules/rule/{{alert.signature_id}}
 
   # Custom service to link to Dumpy for full packet capture.
