@@ -867,30 +867,54 @@ export function EventView() {
     return [card1, card2];
   });
 
-  function getServiceLinks(event: EventWrapper): any[] {
-    let serviceLinks = [];
-    const eventServices = serverConfig()?.[
-      "event-services"
-    ] as EventServiceConfig[];
-    if (eventServices) {
-      for (let service of eventServices) {
-        if (!service.enabled) {
+
+function resolvePath(obj: any, path: string): any {
+  return path.split(".").reduce((acc, part) => (acc && acc[part] !== undefined ? acc[part] : undefined), obj);
+}
+
+function getServiceLinks(event: EventWrapper): any[] {
+  let serviceLinks = [];
+  const eventServices = serverConfig()?.[
+    "event-services"
+  ] as EventServiceConfig[];
+  const eventType = event._source?.event_type;
+
+  if (eventServices) {
+    for (let service of eventServices) {
+      if (!service.enabled) {
+        continue;
+      }
+      // Check event-types filter if configured
+      const allowedTypes = (service as any)["event-types"] || (service as any).event_types;
+      if (allowedTypes && Array.isArray(allowedTypes) && allowedTypes.length > 0) {
+        if (!eventType || !allowedTypes.includes(eventType)) {
           continue;
         }
-        let url = service.url.replace(
-          "{{raw}}",
-          encodeURIComponent(JSON.stringify(event._source)),
-        );
-        if (serviceLinks.length > 0) {
-          serviceLinks.push(" | ");
-        }
-        serviceLinks.push(<Link href={url}>{service.name}</Link>);
       }
-    }
 
-    return serviceLinks;
+      let url = service.url.replace(/\{\{([^}]+)\}\}/g, (match, key) => {
+        const trimmedKey = key.trim();
+        if (trimmedKey === "raw") {
+          return encodeURIComponent(JSON.stringify(event._source));
+        }
+        const val = resolvePath(event._source, trimmedKey);
+        return val !== undefined && val !== null ? encodeURIComponent(String(val)) : match;
+      });
+
+      if (serviceLinks.length > 0) {
+        serviceLinks.push(" | ");
+      }
+      serviceLinks.push(
+        <Link href={url} target={service.target || undefined}>
+          {service.name}
+        </Link>
+      );
+    }
   }
 
+  return serviceLinks;
+}
+  
   // The Payload and Packet card downloads, in the browser's preferred
   // format. Unlike the PCAP button above they offer no other format,
   // and their buttons read PCAP whichever format that is.

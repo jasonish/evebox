@@ -233,6 +233,8 @@ html {
 .app-admin-nav {
   .nav-link {
     color: var(--bs-body-color);
+    // Switch the highlight without cross-fading the old and new labels.
+    transition: none;
 
     &:hover:not(.active),
     &:focus-visible:not(.active) {
