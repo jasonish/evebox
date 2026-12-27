@@ -27,6 +27,13 @@
   `format=pcapng`. `editcap -F pcap` removes the embedded details from a
   file before it is shared.
 
+### Fixed
+- Direct EVE ingestion into Elasticsearch or OpenSearch could stall
+  after a partially successful bulk write or a lost response. EveBox
+  now recognizes events already stored by an earlier attempt and
+  resumes reading once the entire batch is accounted for.
+  https://github.com/jasonish/evebox/issues/388
+
 ## 0.32.0 - 2026-11-17
 
 ### Added

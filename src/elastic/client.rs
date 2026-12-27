@@ -447,39 +447,103 @@ impl ClientBuilder {
     }
 }
 
-#[derive(Deserialize, Serialize, Debug)]
-pub(crate) struct BulkResponse {
-    pub errors: Option<bool>,
-    pub items: Option<Vec<serde_json::Value>>,
-    pub error: Option<serde_json::Value>,
-    #[serde(flatten)]
-    pub other: std::collections::HashMap<String, serde_json::Value>,
+// Serde also accepts positional arrays for structs. For bulk acknowledgements
+// we need the named fields at each level, including the "create" action.
+#[derive(Debug)]
+pub(super) struct JsonObject<T>(T);
+
+impl<T> std::ops::Deref for JsonObject<T> {
+    type Target = T;
+
+    fn deref(&self) -> &T {
+        &self.0
+    }
 }
 
-impl BulkResponse {
-    pub fn has_error(&self) -> bool {
-        if let Some(errors) = self.errors {
-            return errors;
-        }
-        self.error.is_some()
-    }
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for JsonObject<T> {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct ObjectVisitor<T>(std::marker::PhantomData<T>);
 
-    pub fn first_error(&self) -> Option<String> {
-        if !self.has_error() {
-            return None;
-        }
-        if let Some(error) = &self.error {
-            return Some(error.to_string());
-        }
-        if let Some(items) = &self.items {
-            for item in items {
-                if let serde_json::Value::String(err) = &item["index"]["error"]["reason"] {
-                    return Some(err.to_string());
-                }
+        impl<'de, T: Deserialize<'de>> serde::de::Visitor<'de> for ObjectVisitor<T> {
+            type Value = JsonObject<T>;
+
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("a JSON object")
+            }
+
+            fn visit_map<M: serde::de::MapAccess<'de>>(
+                self,
+                map: M,
+            ) -> Result<Self::Value, M::Error> {
+                T::deserialize(serde::de::value::MapAccessDeserializer::new(map)).map(JsonObject)
             }
         }
-        None
+
+        deserializer.deserialize_map(ObjectVisitor(std::marker::PhantomData))
     }
+}
+
+pub(super) type BulkResponse = JsonObject<BulkResponseFields>;
+
+#[derive(Deserialize, Debug)]
+pub(super) struct BulkResponseFields {
+    // A request-level error can omit both the flag and the item results.
+    pub errors: Option<bool>,
+    #[serde(default)]
+    pub items: Vec<JsonObject<BulkItem>>,
+    pub error: Option<Value>,
+}
+
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub(super) struct BulkItem {
+    pub create: JsonObject<BulkCreateResult>,
+}
+
+#[derive(Deserialize, Debug)]
+pub(super) struct BulkCreateResult {
+    #[serde(rename = "_id")]
+    pub id: String,
+    pub status: u16,
+    result: Option<String>,
+    failure_store: Option<String>,
+    pub error: Option<JsonObject<BulkItemError>>,
+}
+
+impl BulkCreateResult {
+    pub fn is_created(&self, requested_id: &str) -> bool {
+        self.status == 201
+            && self.error.is_none()
+            && match self.result.as_deref() {
+                // An ingest pipeline can replace the requested ID.
+                Some("created") => true,
+                None => self.id == requested_id || self.failure_store.as_deref() == Some("used"),
+                _ => false,
+            }
+    }
+
+    pub fn is_failure(&self) -> bool {
+        (400..600).contains(&self.status) && self.error.is_some() && self.result.is_none()
+    }
+
+    pub fn is_noop(&self) -> bool {
+        self.status == 200 && self.result.as_deref() == Some("noop") && self.error.is_none()
+    }
+
+    pub fn is_version_conflict(&self) -> bool {
+        self.status == 409
+            && self
+                .error
+                .as_ref()
+                .is_some_and(|error| error.kind == "version_conflict_engine_exception")
+    }
+}
+
+#[derive(Deserialize, Debug)]
+pub(super) struct BulkItemError {
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub reason: Option<String>,
 }
 
 #[derive(Deserialize, Debug)]
