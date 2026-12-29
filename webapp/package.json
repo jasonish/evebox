@@ -20,13 +20,13 @@
     "prettier": "^3.8.3",
     "sass": "^1.99.0",
     "typescript": "^6.0.3",
-    "vite": "^8.1.6"
+    "vite": "^8.4.6"
   },
   "dependencies": {
     "@solidjs/router": "^2.0.1",
     "@solidjs/web": "^2.0.4",
     "@types/bootstrap": "^5.2.10",
-    "axios": "^1.16.0",
+    "axios": "^1.23.0",
     "bootstrap": "^5.3.8",
     "chart.js": "^4.5.1",
     "chartjs-adapter-dayjs-4": "^1.0.4",
@@ -35,5 +35,10 @@
     "queue": "^7.0.0",
     "solid-js": "^2.0.4",
     "tinykeys": "^3.0.0"
+  },
+  "overrides": {
+    "eslint-plugin-solid": {
+      "parse5": "^8.1.1"
+    }
   }
 }
