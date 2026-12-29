@@ -3622,7 +3622,7 @@ mod test {
     /// observable in that poll. This makes the best-effort early-Done
     /// path deterministic for tests.
     async fn drive_race_free(context: &Arc<ServerContext>, body: PcapRequestBody) -> Response {
-        let mut fut = Box::pin(handle(context, &body, "tester", "test".to_string(), false));
+        let mut fut = std::pin::pin!(handle(context, &body, "tester", "test".to_string(), false));
         loop {
             if !permits_free(context) {
                 wait_for("extraction finished", || permits_free(context)).await;
