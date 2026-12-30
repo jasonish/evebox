@@ -3,41 +3,69 @@
 ## Unreleased
 
 ### Added
-- Alerts can be auto-archived by Ethernet address, for devices whose IP
-  address changes: the auto-archive menu offers each Ethernet address of
-  the alert, optionally limited to its sensor, and archives alerts with
-  the same signature ID from or to that address.
+- Auto-archive alerts by Ethernet address to follow a device when its
+  IP address changes. Choose either Ethernet address in the event
+  view's auto-archive menu. The filter matches alerts with the same
+  signature ID to or from that address, optionally on one sensor.
   https://github.com/jasonish/evebox/issues/389
-- Admin → SQLite shows event database details and can check whether the
-  full-text search index matches the stored events.
-- Packet capture downloads can be saved as pcapng. A pcapng download
-  holds the same packets and also embeds the event it was requested for,
-  the sensor, time window, filter and capture source, and a comment on
-  the packet that raised the event, all readable in Wireshark without a
-  plugin. It also carries a Community ID computed with Wireshark's
-  default seed, so it can be used in a Wireshark filter whatever the
-  sensor logs. Classic pcap remains the default: each browser can make
-  pcapng the default for the event PCAP button under Settings, the
-  button's menu offers the other format, and the custom download page
-  has a Format field. The PCAP buttons on an event's Payload and Packet
-  cards follow the same setting, and as pcapng a packet built from a
-  payload says that its headers were not captured. The EveBox Server
-  does the conversion, so agents
-  do not need to be upgraded. The `/api/pcap` endpoints accept
-  `format=pcapng`. `editcap -F pcap` removes the embedded details from a
-  file before it is shared.
+- Admin → SQLite shows the database size, reusable space, journal mode
+  and schema version. An on-demand check compares the full-text search
+  index with the stored events and shows recovery steps if they differ.
+  On large databases the check can delay event writes.
+- Packet capture downloads now support pcapng with capture and event
+  details readable in Wireshark, including the sensor and Community ID
+  when available. For captures filtered to an event's flow, EveBox
+  adds a comment to the triggering packet if it can identify it.
+  To strip the embedded details before sharing, run
+  `editcap -F pcap in.pcapng out.pcap`.
+
+  Classic pcap remains the default. Choose pcapng from the event's
+  PCAP menu or the custom download page, or set it as the browser
+  default under Settings → PCAP Download Format. The Payload and Packet
+  cards follow this setting. Existing agents need no upgrade.
+  Both `/api/pcap` and `/api/eve2pcap` accept `format=pcapng`.
+- File preview tabs support the Left and Right arrow keys, Home and End.
+
+### Changed
+- The web interface now uses SolidJS 2.
+- Building from source now requires Rust 1.94 or later, up from 1.88,
+  following the upgrade to SQLx 0.9.
+
+### Security
+- Updated the bundled SQLite to 3.54.1 to address CVE-2026-119375.
+  Opening a crafted database and its write-ahead log with mismatched
+  page sizes could expose process memory in query results.
+  https://github.com/jasonish/evebox/issues/387
+- Updated Axios, Vite and parse5 to address security advisories. The
+  web interface uses Vite for builds and parse5 for linting.
 
 ### Fixed
 - Direct EVE ingestion into Elasticsearch or OpenSearch could stall
   after a partially successful bulk write or a lost response. EveBox
-  now recognizes events already stored by an earlier attempt and
-  resumes reading once the entire batch is accounted for.
+  now retries only unconfirmed events, keeping their original IDs,
+  and recognizes events stored by an earlier attempt. Bulk requests
+  time out after two minutes.
   https://github.com/jasonish/evebox/issues/388
-- Custom event service links expand all event fields in their URL again,
-  such as `{{src_ip}}` and `{{alert.signature_id}}`. Since 0.17.0 only
-  `{{raw}}` was expanded. Values are now URL encoded. The `event-types`
+- Custom event service links once again expand fields such as
+  `{{src_ip}}` and `{{alert.signature_id}}` in URLs. Since 0.17.0 only
+  `{{raw}}` was expanded. Values are now URL-encoded. The `event-types`
   and `target` options, ignored since the same release, work again.
   https://github.com/jasonish/evebox/issues/392
+- The alert list and the Overview dashboard's event histogram now
+  ignore stale responses from earlier requests.
+- Keyboard navigation keeps the cursor on a row when a refresh returns
+  fewer alerts.
+- Stepping between events now updates the formatted JSON and selects
+  another tab if the previous one is unavailable.
+- Refresh on the Stats page now moves a relative time range forward to
+  the present. Pinned time ranges stay fixed.
+- Deleting an auto-archive filter now preserves the search on the
+  Filters page.
+- Index Management now shows an error and a Retry button when it
+  cannot fetch the index list.
+- SQLite searches could fail if a field name contained an apostrophe.
+- EveBox could miss changes to a rule file updated more than once in
+  the same second.
 
 ## 0.32.0 - 2026-11-17
 
