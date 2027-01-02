@@ -1,6 +1,6 @@
 # Change Log
 
-## Unreleased
+## 0.33.0 - 2027-01-02
 
 ### Added
 - Auto-archive alerts by Ethernet address to follow a device when its
